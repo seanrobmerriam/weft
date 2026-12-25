@@ -1,0 +1,12 @@
+[package]
+name = "weft-runtime"
+description = "The message queue, component instances, drafts and commits, field masks, command bookkeeping, subscriptions, workers and supervision. Generic over a Host."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

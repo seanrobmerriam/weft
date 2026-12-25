@@ -1,0 +1,12 @@
+[package]
+name = "weft-style"
+description = "Style parsing, selector matching, the five-layer cascade and the computed-style cache."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

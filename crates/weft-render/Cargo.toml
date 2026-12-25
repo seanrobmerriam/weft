@@ -1,0 +1,12 @@
+[package]
+name = "weft-render"
+description = "Display lists, surfaces, and the GPU and deterministic software rasterizers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

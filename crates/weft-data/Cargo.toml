@@ -1,0 +1,12 @@
+[package]
+name = "weft-data"
+description = "The canonical binary encoding, typed JSON and snapshots."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

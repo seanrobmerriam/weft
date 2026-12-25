@@ -1,0 +1,12 @@
+[package]
+name = "weft-client"
+description = "The desktop client host: window, input, network, storage and capability prompts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

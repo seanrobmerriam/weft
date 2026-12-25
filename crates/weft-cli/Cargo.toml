@@ -1,0 +1,16 @@
+[package]
+name = "weft-cli"
+description = "The weft command: format, check, test, serve, build."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "weft"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

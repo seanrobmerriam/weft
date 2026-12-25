@@ -1,0 +1,12 @@
+[package]
+name = "weft-a11y"
+description = "The accessibility tree built from element semantics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

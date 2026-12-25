@@ -1,0 +1,12 @@
+[package]
+name = "weft-server"
+description = "The server host: bundle serving, snapshots, server-function endpoints, native handlers and Wasm components."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

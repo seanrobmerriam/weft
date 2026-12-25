@@ -1,0 +1,12 @@
+[package]
+name = "weft-types"
+description = "Name resolution, type checking, exhaustiveness and capability inference, as incremental queries shared by the compiler and the language server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

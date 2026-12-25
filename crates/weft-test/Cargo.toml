@@ -1,0 +1,12 @@
+[package]
+name = "weft-test"
+description = "The headless host: virtual clock, role-based queries and the test runner."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

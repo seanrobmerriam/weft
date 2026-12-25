@@ -1,0 +1,12 @@
+[package]
+name = "weft-layout"
+description = "The constraint pass: stack and grid, flow and text, layer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true
