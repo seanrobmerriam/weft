@@ -1,4 +1,4 @@
-//! The `weft` command. Subcommands arrive slice by slice, starting with `weft fmt`.
+//! The `weft` command. Subcommands arrive slice by slice: `fmt`, then `check` and `test`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,18 +24,27 @@ enum Command {
         /// Use `-` to format standard input to standard output. Defaults to `.`.
         paths: Vec<PathBuf>,
     },
+    /// Type-check `.weft` files.
+    Check {
+        /// Files or directories to check. Defaults to `.`.
+        paths: Vec<PathBuf>,
+    },
+    /// Run the `tests` blocks in `.weft` files.
+    Test {
+        /// Files or directories to test. Defaults to `.`.
+        paths: Vec<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Fmt { check, paths } => fmt(check, paths),
+        Command::Check { paths } => check(paths),
+        Command::Test { paths } => test(paths),
     }
 }
 
-fn fmt(check: bool, paths: Vec<PathBuf>) -> ExitCode {
-    if paths.len() == 1 && paths[0] == Path::new("-") {
-        return fmt_stdin(check);
-    }
+fn files(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let roots = if paths.is_empty() {
         vec![PathBuf::from(".")]
     } else {
@@ -50,8 +59,89 @@ fn fmt(check: bool, paths: Vec<PathBuf>) -> ExitCode {
         }
     }
     files.sort();
+    files
+}
+
+fn read(file: &Path) -> Option<String> {
+    match std::fs::read_to_string(file) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            eprintln!("{}: {e}", file.display());
+            None
+        }
+    }
+}
+
+fn check(paths: Vec<PathBuf>) -> ExitCode {
     let mut failed = false;
-    for file in files {
+    for file in files(paths) {
+        let Some(src) = read(&file) else {
+            failed = true;
+            continue;
+        };
+        if let Err(e) = weft_types::check(&src) {
+            eprintln!("{}:{e}", file.display());
+            failed = true;
+        }
+    }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn test(paths: Vec<PathBuf>) -> ExitCode {
+    use weft_test::Outcome;
+    let (mut passed, mut failures, mut skipped) = (0, 0, 0);
+    for file in files(paths) {
+        let Some(src) = read(&file) else {
+            failures += 1;
+            continue;
+        };
+        let report = match weft_test::run_module(&src) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}:{e}", file.display());
+                failures += 1;
+                continue;
+            }
+        };
+        if report.results.is_empty() {
+            continue;
+        }
+        println!("{}", file.display());
+        for r in &report.results {
+            match &r.outcome {
+                Outcome::Passed => {
+                    passed += 1;
+                    println!("  ok    {} > {}", r.component, r.name);
+                }
+                Outcome::Failed(msg) => {
+                    failures += 1;
+                    println!("  FAIL  {} > {}\n        {msg}", r.component, r.name);
+                }
+                Outcome::Skipped(why) => {
+                    skipped += 1;
+                    println!("  skip  {} > {} ({why})", r.component, r.name);
+                }
+            }
+        }
+    }
+    println!("\n{passed} passed, {failures} failed, {skipped} skipped");
+    if failures > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn fmt(check: bool, paths: Vec<PathBuf>) -> ExitCode {
+    if paths.len() == 1 && paths[0] == Path::new("-") {
+        return fmt_stdin(check);
+    }
+    let mut failed = false;
+    for file in files(paths) {
         let src = match std::fs::read_to_string(&file) {
             Ok(s) => s,
             Err(e) => {

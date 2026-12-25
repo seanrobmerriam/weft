@@ -41,3 +41,26 @@ standard is updated.
     will limit them to server functions.
 12. **Alignment.** The standard's examples align columns (`up   =>`, theme values,
     routes). The canonical style uses single spaces, so `weft fmt` removes alignment.
+
+## Slice 2: types, the script VM and action tests
+
+13. **Ranges in `forall`.** `forall start: int in -1000..1000` doesn't say whether the end
+    is included. The engine treats `a..b` as half-open, like most languages: `a` up to
+    but not including `b`.
+14. **Events in tests.** The standard names `commands` and `pending` for tests but gives
+    no name for emitted events. The engine uses `events`: the events the last `send`
+    emitted, compared with `==` like any list (`expect events == [changed(2)]`).
+15. **When a component mounts in a test.** `given props` must come before the component
+    mounts, and it mounts at the first step that needs state (`given state`, `send` or
+    `expect`). State initializers run once at that point.
+16. **Property runs.** A property tries 100 values: the range's bounds and the values
+    next to zero first, then a fixed pseudo-random spread, so every run is the same. A
+    failure shrinks toward zero (or the nearest bound) and reports the smallest
+    counterexample.
+17. **String concatenation.** The standard makes `"1" + 1` a type error but doesn't say
+    whether `+` joins two strings. The engine allows `string + string`.
+18. **Optionals.** A `T` is accepted wherever a `T?` is expected, and `some(p)` matches the
+    present case. Nested optionals (`T??`) are rejected.
+19. **Event payloads in templates.** `event` in an `on:` message is untyped until the
+    element registry defines each element's events (build order step 5), so arguments
+    built from it aren't checked yet.

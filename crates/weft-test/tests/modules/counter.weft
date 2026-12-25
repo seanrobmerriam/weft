@@ -1,0 +1,54 @@
+<weft version="1">
+  <!-- The Counter and its tests, as written in docs/standard.md. -->
+  <component name="Counter">
+    <props>
+      initial: int = 0
+      label: string = "Count"
+    </props>
+    <state>
+      count: int = initial
+    </state>
+    <events>
+      changed(count: int)
+    </events>
+    <template>
+      <section>
+        <heading>{label}</heading>
+        <output>{count}</output>
+        <button on:click="decrement">Decrease</button>
+        <button on:click="increment">Increase</button>
+      </section>
+    </template>
+    <style>
+      section { display: stack; gap: 1rem; }
+      output { font-size: 2rem; }
+    </style>
+    <actions>
+      increment => { count += 1; emit changed(count) }
+      decrement => { count -= 1; emit changed(count) }
+    </actions>
+  </component>
+
+  <tests for="Counter">
+    test "increment adds one" {
+      given props { initial: 3 }
+      send increment
+      expect state.count == 4
+    }
+
+    test "renders the label and the count" {
+      render Counter(label: "Votes", initial: 2)
+      expect heading().text == "Votes"
+      click button("Increase")
+      expect output().text == "3"
+    }
+
+    property "increment then decrement returns to the start" {
+      forall start: int in -1000..1000
+      given state { count: start }
+      send increment
+      send decrement
+      expect state.count == start
+    }
+  </tests>
+</weft>
