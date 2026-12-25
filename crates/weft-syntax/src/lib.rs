@@ -40,6 +40,14 @@ pub fn parse(src: &str) -> Result<Parse, SyntaxError> {
     Ok(Parse { green })
 }
 
+/// Parses a stand-alone Weft Script expression, such as the message expression in an
+/// `on:click="..."` attribute. The tree's root is a `ROOT` node holding the expression.
+pub fn parse_expression(src: &str) -> Result<Parse, SyntaxError> {
+    let tokens = lexer::lex_script(src)?;
+    let green = parser::parse_expression(src, tokens)?;
+    Ok(Parse { green })
+}
+
 /// Formats a `.weft` module in the one canonical style. Formatting changes only
 /// whitespace; every other token is kept as written.
 pub fn format(src: &str) -> Result<String, SyntaxError> {

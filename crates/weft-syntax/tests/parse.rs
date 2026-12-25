@@ -167,3 +167,16 @@ fn markup_comments_are_trivia() {
     let src = "<weft version=\"1\">\n  <!-- a note -->\n  <document></document>\n</weft>\n";
     assert_eq!(count(src, ELEMENT), 2);
 }
+
+#[test]
+fn message_expressions_parse_on_their_own() {
+    let tree = weft_syntax::parse_expression("setQty(event.value)")
+        .unwrap()
+        .syntax();
+    let kinds: Vec<_> = tree.descendants().map(|n| n.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![ROOT, CALL_EXPR, NAME_REF, ARG_LIST, FIELD_EXPR, NAME_REF]
+    );
+    assert!(weft_syntax::parse_expression("a b").is_err());
+}
