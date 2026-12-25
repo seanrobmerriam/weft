@@ -1,0 +1,13 @@
+<weft version="1">
+  <!-- From docs/standard.md, Embedding other sites; wrapped in a template. -->
+  <component name="Example">
+    <template>
+      <embed
+        src="https://maps.example.com/route.weft"
+        props={{ from: a, to: b }}
+        on:selected="pickStop(event)"
+        aspect="16/9"
+      />
+    </template>
+  </component>
+</weft>

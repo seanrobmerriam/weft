@@ -1,0 +1,10 @@
+<weft version="1">
+  <!-- From docs/standard.md, Shortcuts. -->
+  <component name="Example">
+    <shortcuts>
+      mod+k -> openSearch
+      escape -> closePanel
+      global mod+/ -> showHelp
+    </shortcuts>
+  </component>
+</weft>

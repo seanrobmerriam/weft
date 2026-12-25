@@ -1,0 +1,5 @@
+<weft version="1">
+  <!-- From docs/standard.md, Modules and imports. -->
+  <import names="Counter, Badge" from="./ui.weft" />
+  <import names="Chart" from="weft://pkg/charts@2.1.0" integrity="sha256-9f2c…" />
+</weft>

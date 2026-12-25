@@ -1,0 +1,25 @@
+<weft version="1">
+  <!-- From docs/standard.md, Tests for the Counter. -->
+  <tests for="Counter">
+    test "increment adds one" {
+      given props { initial: 3 }
+      send increment
+      expect state.count == 4
+    }
+
+    test "renders the label and the count" {
+      render Counter(label: "Votes", initial: 2)
+      expect heading().text == "Votes"
+      click button("Increase")
+      expect output().text == "3"
+    }
+
+    property "increment then decrement returns to the start" {
+      forall start: int in -1000..1000
+      given state { count: start }
+      send increment
+      send decrement
+      expect state.count == start
+    }
+  </tests>
+</weft>

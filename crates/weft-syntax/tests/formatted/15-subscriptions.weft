@@ -1,0 +1,10 @@
+<weft version="1">
+  <!-- From docs/standard.md, Subscriptions. -->
+  <component name="Example">
+    <subscriptions>
+      if running { time.every(1s) -> tick }
+      socket.messages<Trade>(feedUrl) -> traded
+      nav.changes -> routeChanged
+    </subscriptions>
+  </component>
+</weft>

@@ -1,0 +1,8 @@
+<weft version="1">
+  <!-- From docs/standard.md, Persistence. -->
+  <store name="Drafts">
+    <state> items: Draft[] = [] </state>
+    <persist> local, version: 3 </persist>
+    <migrate from="2"> items = old.items.map(d => { ...d, tags: [] }) </migrate>
+  </store>
+</weft>

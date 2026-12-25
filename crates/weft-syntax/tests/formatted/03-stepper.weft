@@ -1,0 +1,23 @@
+<weft version="1">
+  <!-- From docs/standard.md, Events up, props down; the parent usage is wrapped in a Parent component. -->
+  <component name="Stepper">
+    <props> value: int, step: int = 1 </props>
+    <events> changed(value: int) </events>
+    <template>
+      <button on:click="down">−</button>
+      <output>{value}</output>
+      <button on:click="up">+</button>
+    </template>
+    <actions>
+      up => emit changed(value + step)
+      down => emit changed(value - step)
+    </actions>
+  </component>
+
+  <component name="Parent">
+    <!-- in a parent -->
+    <template>
+      <Stepper value={qty} on:changed="setQty(event)" />
+    </template>
+  </component>
+</weft>
