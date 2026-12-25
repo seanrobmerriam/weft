@@ -1,0 +1,451 @@
+//! Lowers typed HIR to bytecode.
+
+use weft_types::hir::*;
+
+use crate::value::Value;
+
+/// One bytecode instruction for the stack machine.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    Const(u32),
+    LoadLocal(u32),
+    StoreLocal(u32),
+    LoadState(u32),
+    LoadStateRecord,
+    LoadProp(u32),
+    LoadPropsRecord,
+    LoadEvents,
+    /// Pops a value and writes it into the draft state at a path (an index into
+    /// [`Chunk::paths`]).
+    StoreState(u32),
+    Field(u32),
+    /// Pops a value, then replaces that field of the record under it.
+    SetField(u32),
+    Neg,
+    Not,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Concat,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Dup,
+    Pop,
+    Jump(u32),
+    JumpIfFalse(u32),
+    JumpIfTrue(u32),
+    MakeList(u32),
+    MakeRecord(u32),
+    MakeCtor {
+        variant: u32,
+        len: u32,
+    },
+    /// Pops a union value and pushes whether it is the given variant.
+    TestCtor(u32),
+    /// Pops a union value and pushes one of its payload values.
+    Payload(u32),
+    Call {
+        func: u32,
+        argc: u32,
+    },
+    /// Pops the arguments and records an outgoing event.
+    Emit {
+        event: u32,
+        argc: u32,
+    },
+    /// No match arm applied (the checker rules this out for unions).
+    NoMatch,
+}
+
+/// Compiled code for one function body, action, initializer or test expression.
+#[derive(Debug, Clone, Default)]
+pub struct Chunk {
+    pub code: Vec<Op>,
+    pub consts: Vec<Value>,
+    pub paths: Vec<Vec<u32>>,
+    /// Local slots, including the compiler's temporaries.
+    pub locals: usize,
+}
+
+/// A compiled component.
+#[derive(Debug, Clone)]
+pub struct CompiledComponent {
+    pub prop_defaults: Vec<Option<Chunk>>,
+    pub state_inits: Vec<Chunk>,
+    pub actions: Vec<Chunk>,
+}
+
+/// A compiled module.
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub fns: Vec<Chunk>,
+    pub components: Vec<CompiledComponent>,
+}
+
+/// Compiles every function, initializer and action in a module.
+pub fn compile(module: &Module) -> Program {
+    Program {
+        fns: module
+            .fns
+            .iter()
+            .map(|f| compile_expr(&f.body, f.locals))
+            .collect(),
+        components: module
+            .components
+            .iter()
+            .map(|c| CompiledComponent {
+                prop_defaults: c
+                    .props
+                    .iter()
+                    .map(|p| p.default.as_ref().map(|d| compile_expr(d, 0)))
+                    .collect(),
+                state_inits: c.state.iter().map(|s| compile_expr(&s.init, 0)).collect(),
+                actions: c
+                    .actions
+                    .iter()
+                    .map(|a| compile_stmts(&a.body, a.locals))
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+/// Compiles an expression that may use `locals` slots.
+pub fn compile_expr(e: &Expr, locals: usize) -> Chunk {
+    let mut c = Compiler::new(locals);
+    c.expr(e);
+    c.finish()
+}
+
+/// Compiles a statement list (an action body).
+pub fn compile_stmts(stmts: &[Stmt], locals: usize) -> Chunk {
+    let mut c = Compiler::new(locals);
+    for s in stmts {
+        c.stmt(s);
+    }
+    c.finish()
+}
+
+struct Compiler {
+    chunk: Chunk,
+    next_temp: usize,
+}
+
+impl Compiler {
+    fn new(locals: usize) -> Self {
+        Compiler {
+            chunk: Chunk {
+                locals,
+                ..Chunk::default()
+            },
+            next_temp: locals,
+        }
+    }
+
+    fn finish(mut self) -> Chunk {
+        self.chunk.locals = self.chunk.locals.max(self.next_temp);
+        self.chunk
+    }
+
+    fn emit(&mut self, op: Op) -> usize {
+        self.chunk.code.push(op);
+        self.chunk.code.len() - 1
+    }
+
+    fn here(&self) -> u32 {
+        self.chunk.code.len() as u32
+    }
+
+    fn patch(&mut self, at: usize) {
+        let target = self.here();
+        match &mut self.chunk.code[at] {
+            Op::Jump(t) | Op::JumpIfFalse(t) | Op::JumpIfTrue(t) => *t = target,
+            _ => unreachable!("only jumps are patched"),
+        }
+    }
+
+    fn constant(&mut self, v: Value) {
+        let i = self.chunk.consts.len() as u32;
+        self.chunk.consts.push(v);
+        self.emit(Op::Const(i));
+    }
+
+    fn temp(&mut self) -> u32 {
+        let t = self.next_temp;
+        self.next_temp += 1;
+        t as u32
+    }
+
+    fn stmt(&mut self, s: &Stmt) {
+        match s {
+            Stmt::Assign {
+                root,
+                path,
+                op,
+                value,
+            } => {
+                if let Some(op) = op {
+                    self.emit(Op::LoadState(*root as u32));
+                    for p in path {
+                        self.emit(Op::Field(*p as u32));
+                    }
+                    self.expr(value);
+                    self.emit(bin_op(*op));
+                } else {
+                    self.expr(value);
+                }
+                let mut full = vec![*root as u32];
+                full.extend(path.iter().map(|p| *p as u32));
+                let i = self.chunk.paths.len() as u32;
+                self.chunk.paths.push(full);
+                self.emit(Op::StoreState(i));
+            }
+            Stmt::Let(slot, e) => {
+                self.expr(e);
+                self.emit(Op::StoreLocal(*slot as u32));
+            }
+            Stmt::Emit(event, args) => {
+                for a in args {
+                    self.expr(a);
+                }
+                self.emit(Op::Emit {
+                    event: *event as u32,
+                    argc: args.len() as u32,
+                });
+            }
+            Stmt::If(cond, then, els) => {
+                self.expr(cond);
+                let to_else = self.emit(Op::JumpIfFalse(0));
+                for s in then {
+                    self.stmt(s);
+                }
+                let to_end = self.emit(Op::Jump(0));
+                self.patch(to_else);
+                for s in els {
+                    self.stmt(s);
+                }
+                self.patch(to_end);
+            }
+            Stmt::Expr(e) => {
+                self.expr(e);
+                self.emit(Op::Pop);
+            }
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        match &e.kind {
+            ExprKind::Lit(l) => self.constant(lit_value(l)),
+            ExprKind::Local(i) => {
+                self.emit(Op::LoadLocal(*i as u32));
+            }
+            ExprKind::State(i) => {
+                self.emit(Op::LoadState(*i as u32));
+            }
+            ExprKind::Prop(i) => {
+                self.emit(Op::LoadProp(*i as u32));
+            }
+            ExprKind::StateRecord => {
+                self.emit(Op::LoadStateRecord);
+            }
+            ExprKind::PropsRecord => {
+                self.emit(Op::LoadPropsRecord);
+            }
+            ExprKind::Events => {
+                self.emit(Op::LoadEvents);
+            }
+            ExprKind::Field(base, i) => {
+                self.expr(base);
+                self.emit(Op::Field(*i as u32));
+            }
+            ExprKind::Unary(op, inner) => {
+                self.expr(inner);
+                self.emit(match op {
+                    UnOp::Neg => Op::Neg,
+                    UnOp::Not => Op::Not,
+                });
+            }
+            ExprKind::Binary(BinOp::And, l, r) | ExprKind::Binary(BinOp::Or, l, r) => {
+                let is_and = matches!(e.kind, ExprKind::Binary(BinOp::And, ..));
+                self.expr(l);
+                self.emit(Op::Dup);
+                let skip = self.emit(if is_and {
+                    Op::JumpIfFalse(0)
+                } else {
+                    Op::JumpIfTrue(0)
+                });
+                self.emit(Op::Pop);
+                self.expr(r);
+                self.patch(skip);
+            }
+            ExprKind::Binary(op, l, r) => {
+                self.expr(l);
+                self.expr(r);
+                self.emit(bin_op(*op));
+            }
+            ExprKind::Call(f, args) => {
+                for a in args {
+                    self.expr(a);
+                }
+                self.emit(Op::Call {
+                    func: *f as u32,
+                    argc: args.len() as u32,
+                });
+            }
+            ExprKind::Ctor { variant, args, .. } => {
+                for a in args {
+                    self.expr(a);
+                }
+                self.emit(Op::MakeCtor {
+                    variant: *variant as u32,
+                    len: args.len() as u32,
+                });
+            }
+            ExprKind::List(items) => {
+                for i in items {
+                    self.expr(i);
+                }
+                self.emit(Op::MakeList(items.len() as u32));
+            }
+            ExprKind::Record(fields) => {
+                for f in fields {
+                    self.expr(f);
+                }
+                self.emit(Op::MakeRecord(fields.len() as u32));
+            }
+            ExprKind::Update(base, updates) => {
+                self.expr(base);
+                for (i, v) in updates {
+                    self.expr(v);
+                    self.emit(Op::SetField(*i as u32));
+                }
+            }
+            ExprKind::If(c, t, f) => {
+                self.expr(c);
+                let to_else = self.emit(Op::JumpIfFalse(0));
+                self.expr(t);
+                let to_end = self.emit(Op::Jump(0));
+                self.patch(to_else);
+                self.expr(f);
+                self.patch(to_end);
+            }
+            ExprKind::Match(scrutinee, arms) => {
+                self.expr(scrutinee);
+                let tmp = self.temp();
+                self.emit(Op::StoreLocal(tmp));
+                let mut ends = Vec::new();
+                for arm in arms {
+                    self.pattern(&arm.pat, tmp);
+                    let mut nexts = vec![self.emit(Op::JumpIfFalse(0))];
+                    if let Some(g) = &arm.guard {
+                        self.expr(g);
+                        nexts.push(self.emit(Op::JumpIfFalse(0)));
+                    }
+                    self.expr(&arm.body);
+                    ends.push(self.emit(Op::Jump(0)));
+                    for n in nexts {
+                        self.patch(n);
+                    }
+                }
+                self.emit(Op::NoMatch);
+                for e in ends {
+                    self.patch(e);
+                }
+            }
+            ExprKind::Block(lets, value) => {
+                for (slot, v) in lets {
+                    self.expr(v);
+                    self.emit(Op::StoreLocal(*slot as u32));
+                }
+                self.expr(value);
+            }
+        }
+    }
+
+    /// Emits code that tests the value in local `slot` against a pattern, binding as it
+    /// goes, and leaves a `bool` on the stack.
+    fn pattern(&mut self, p: &Pattern, slot: u32) {
+        match p {
+            Pattern::Wildcard => self.constant(Value::Bool(true)),
+            Pattern::Bind(s) => {
+                self.emit(Op::LoadLocal(slot));
+                self.emit(Op::StoreLocal(*s as u32));
+                self.constant(Value::Bool(true));
+            }
+            Pattern::Lit(l) => {
+                self.emit(Op::LoadLocal(slot));
+                self.constant(lit_value(l));
+                self.emit(Op::Eq);
+            }
+            Pattern::Some(inner) => {
+                self.emit(Op::LoadLocal(slot));
+                self.constant(Value::None);
+                self.emit(Op::Ne);
+                let fail = self.emit(Op::JumpIfFalse(0));
+                self.pattern(inner, slot);
+                let end = self.emit(Op::Jump(0));
+                self.patch(fail);
+                self.constant(Value::Bool(false));
+                self.patch(end);
+            }
+            Pattern::Ctor { variant, fields } => {
+                self.emit(Op::LoadLocal(slot));
+                self.emit(Op::TestCtor(*variant as u32));
+                if fields.is_empty() {
+                    return;
+                }
+                let mut fails = vec![self.emit(Op::JumpIfFalse(0))];
+                for (i, f) in fields.iter().enumerate() {
+                    let t = self.temp();
+                    self.emit(Op::LoadLocal(slot));
+                    self.emit(Op::Payload(i as u32));
+                    self.emit(Op::StoreLocal(t));
+                    self.pattern(f, t);
+                    fails.push(self.emit(Op::JumpIfFalse(0)));
+                }
+                self.constant(Value::Bool(true));
+                let end = self.emit(Op::Jump(0));
+                for f in fails {
+                    self.patch(f);
+                }
+                self.constant(Value::Bool(false));
+                self.patch(end);
+            }
+        }
+    }
+}
+
+fn bin_op(op: BinOp) -> Op {
+    match op {
+        BinOp::Add => Op::Add,
+        BinOp::Sub => Op::Sub,
+        BinOp::Mul => Op::Mul,
+        BinOp::Div => Op::Div,
+        BinOp::Rem => Op::Rem,
+        BinOp::Concat => Op::Concat,
+        BinOp::Eq => Op::Eq,
+        BinOp::Ne => Op::Ne,
+        BinOp::Lt => Op::Lt,
+        BinOp::Le => Op::Le,
+        BinOp::Gt => Op::Gt,
+        BinOp::Ge => Op::Ge,
+        BinOp::And | BinOp::Or => unreachable!("short-circuit operators compile to jumps"),
+    }
+}
+
+fn lit_value(l: &Lit) -> Value {
+    match l {
+        Lit::Unit => Value::Unit,
+        Lit::Bool(b) => Value::Bool(*b),
+        Lit::Int(i) => Value::Int(*i),
+        Lit::Float(f) => Value::Float(*f),
+        Lit::Str(s) => Value::Str(s.as_str().into()),
+        Lit::None => Value::None,
+    }
+}
