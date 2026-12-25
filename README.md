@@ -43,6 +43,16 @@ next begins:
 6. `weft-server`, with snapshots, resumption and server functions.
 7. Workers, persistence, embeds and the conformance suite.
 
+## Use
+
+```sh
+cargo run -p weft-cli -- fmt path/to/files      # format .weft files in place
+cargo run -p weft-cli -- fmt --check .          # list unformatted files, fail if any
+```
+
+Gaps found in the standard while building the engine are tracked in
+[`docs/errata.md`](docs/errata.md).
+
 ## Develop
 
 ```sh
