@@ -1,0 +1,12 @@
+<weft version="1">
+  <!-- From docs/standard.md, Anchors, overlays and stickiness; wrapped in a style block. -->
+  <component name="Example">
+    <style>
+      menu::part(surface) {
+        anchor: trigger;
+        place: block-end start;
+        fallback: flip-block, flip-inline;
+      }
+    </style>
+  </component>
+</weft>

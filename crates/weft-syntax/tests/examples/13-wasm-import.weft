@@ -1,0 +1,4 @@
+<weft version="1">
+  <!-- From docs/standard.md, Wasm components. -->
+  <import names="tokenize, score" from="./search.wasm" integrity="sha256-…" />
+</weft>

@@ -1,0 +1,10 @@
+<weft version="1">
+  <!-- From docs/standard.md, Tokens and themes. -->
+  <theme name="ledger">
+    color.ink:    oklch(22% 0.02 260)
+    color.accent: oklch(62% 0.19 255)
+    space.2:      0.5rem
+    radius.md:    8px
+    font.body:    font("Inter", from: "./inter.woff2", integrity: "sha256-…"), system-ui
+  </theme>
+</weft>

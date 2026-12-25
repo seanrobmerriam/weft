@@ -1,0 +1,10 @@
+<weft version="1">
+  <!-- From docs/standard.md, Workers. -->
+  <worker name="Indexer" restart="transient" max-restarts="3 per 1m">
+    <state> index: Index = Index.empty() </state>
+    <actions>
+      build(docs: Doc[]) => index = Index.from(docs)
+      query(q: string) => reply index.search(q)
+    </actions>
+  </worker>
+</weft>

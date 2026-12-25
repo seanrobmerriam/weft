@@ -1,0 +1,15 @@
+<weft version="1">
+  <!-- From docs/standard.md, Capability manifest; wrapped in a document. -->
+  <document>
+    <meta>
+      title: "Payments"
+      capabilities: {
+        net: ["api.example.com", "fx.example.com"],
+        storage: local(quota: 50MB),
+        clipboard: write,
+        camera: ask,
+        notify: ask,
+      }
+    </meta>
+  </document>
+</weft>
