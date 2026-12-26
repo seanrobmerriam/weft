@@ -1060,7 +1060,7 @@ fn color(v: &Val, cx: &Cx, prefs: &Prefs, current: &Color) -> Color {
                         let c = g
                             .first()
                             .map_or(Color::BLACK, |v| color(v, cx, prefs, current));
-                        let p = g.get(1).map(&unit);
+                        let p = g.get(1).map(unit);
                         (c, p)
                     };
                     match groups[..] {
