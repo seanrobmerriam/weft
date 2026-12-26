@@ -1,12 +1,13 @@
 [package]
 name = "weft-test"
-description = "The headless host and test runner for Weft tests blocks."
+description = "The headless test host and runner for Weft tests blocks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-runtime = { path = "../weft-runtime" }
 weft-script = { path = "../weft-script" }
 weft-types = { path = "../weft-types" }
 

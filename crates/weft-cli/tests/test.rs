@@ -73,3 +73,17 @@ fn check_passes_a_well_typed_file() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn test_runs_the_account_search_effects_test() {
+    let src = include_str!("../../weft-test/tests/modules/account-search.weft");
+    let dir = scratch("effects", "account-search.weft", src);
+    let out = weft().arg("test").arg(&dir).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    assert!(
+        stdout.contains("ok    AccountSearch > only the settled query reaches the network"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("1 passed, 0 failed, 0 skipped"), "{stdout}");
+}

@@ -62,16 +62,18 @@ slice is its own pull request and ends with a passing test suite before the next
 | --- | --- | --- |
 | 1 | `weft-syntax` and `weft fmt`, with round trips over every example in the standard | Done |
 | 2 | `weft-types` and the `weft-script` VM, until the Counter's action tests pass headless | Done |
-| 3 | `weft-runtime` with the test host, until the AccountSearch effects test passes | Next |
-| 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | |
+| 3 | `weft-runtime` with the test host, until the AccountSearch effects test passes | Done |
+| 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | Next |
 | 5 | `weft-render` and `weft-client`, putting the Counter on screen | |
 | 6 | `weft-server`, with snapshots, resumption and server functions | |
 | 7 | Workers, persistence, embeds and the conformance suite | |
 
-Today you can parse, format and type-check `.weft` files and run their action tests.
-Nothing renders yet. The checker reports features that need a later slice (commands,
-derived values, stores, lambdas, methods, generics, `decimal`, durations, string
-interpolation) as "not supported yet" rather than misreading them.
+Today you can parse, format and type-check `.weft` files and run their action and effect
+tests on the runtime, with commands resolved by the test host instead of mocks. Nothing
+renders yet. The checker reports features that need a later slice (derived values,
+stores, subscriptions, lifecycle handlers, lambdas, most methods and commands beyond
+`time.after` and `http.get`, generics beyond `Result` and `Cmd`, and `decimal`) as "not
+supported yet" rather than misreading them.
 
 Where the standard needed a decision while building the engine, it is recorded in
 [`docs/errata.md`](docs/errata.md).
@@ -116,10 +118,20 @@ $ weft check counter.weft
 counter.weft:19:27: `incremnt` is not a message of `Counter`; its messages are `increment`, `decrement`
 ```
 
-`weft test` runs `given props`, `given state`, `send`, `expect` and `forall` properties.
-A property tries 100 reproducible values and shrinks a failure to the smallest
-counterexample. Tests that render or resolve commands are reported as skipped until their
-slices land.
+`weft test` runs `given props`, `given state`, `send`, `expect` and `forall` properties,
+plus the effect steps: `commands` and `pending` show commands as data, `resolve name with
+value` finishes one, and `advance 250ms` fires timers on a virtual clock. A property tries
+100 reproducible values and shrinks a failure to the smallest counterexample. Tests that
+render are reported as skipped until the renderer lands. The AccountSearch effects test
+from the standard runs as written:
+
+```console
+$ weft test crates/weft-test/tests/modules/account-search.weft
+crates/weft-test/tests/modules/account-search.weft
+  ok    AccountSearch > only the settled query reaches the network
+
+1 passed, 0 failed, 0 skipped
+```
 
 ## Workspace layout
 
@@ -131,9 +143,9 @@ The client, server and test harness will share one runtime crate and differ only
 | `weft-syntax` | Lexers and parsers for markup and every sublanguage; lossless syntax tree; formatter | Built |
 | `weft-types` | Name resolution, type checking, exhaustiveness; typed HIR | Built (slice 2 subset) |
 | `weft-script` | Bytecode compiler and VM with fuel metering | Built (slice 2 subset) |
-| `weft-test` | Test runner; later the headless host and virtual clock | Action tests |
+| `weft-test` | Test host with a virtual clock, and the test runner | Action and effect tests |
 | `weft-cli` | The `weft` command | `fmt`, `check`, `test` |
-| `weft-runtime` | Message queue, instances, drafts and commits, commands, subscriptions, workers | Placeholder |
+| `weft-runtime` | Message queue, instances, commits, command names and policies, the `Host` seam | Built (slice 3 subset) |
 | `weft-style` | Style parsing, selector matching, the five-layer cascade | Placeholder |
 | `weft-layout` | Constraint pass: stack, grid, flow and text, layer | Placeholder |
 | `weft-render` | Display lists, surfaces, GPU and software rasterizers | Placeholder |
@@ -149,8 +161,8 @@ Other places worth knowing:
 - `docs/errata.md`: gaps in the standard and how the engine resolves them.
 - `crates/weft-syntax/tests/examples/`: every example from the standard, as fixtures.
 - `crates/weft-syntax/tests/formatted/`: the canonical formatting of each example.
-- `crates/weft-test/tests/modules/counter.weft`: the Counter and its tests, as written in
-  the standard.
+- `crates/weft-test/tests/modules/`: the Counter and AccountSearch examples with their
+  tests, as written in the standard.
 
 ## Developing
 
