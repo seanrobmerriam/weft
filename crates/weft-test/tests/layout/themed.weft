@@ -1,0 +1,27 @@
+<weft version="1">
+  <!-- Tokens from a theme, redefined for one subtree. -->
+  <theme name="ledger">
+    color.ink: oklch(22% 0.02 260)
+    space.2: 0.5rem
+  </theme>
+  <component name="Panel">
+    <props>
+      title: string = "Settlement"
+      dense: bool = false
+    </props>
+    <template>
+      <article class:dense={dense}>
+        <heading>{title}</heading>
+        <p>Batches close at five.</p>
+        <aside>
+          <p>Wire cutoff is earlier.</p>
+        </aside>
+      </article>
+    </template>
+    <style>
+      article { padding: $space.2 * 2; gap: $space.2; color: $color.ink; }
+      .dense { $space.2: 2px; }
+      aside { $space.2: 0.25rem; padding: $space.2; border: 1px solid $color.ink; }
+    </style>
+  </component>
+</weft>

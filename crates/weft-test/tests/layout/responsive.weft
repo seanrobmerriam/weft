@@ -1,0 +1,23 @@
+<weft version="1">
+  <!-- The standard's Responsive design example, with a template to lay out. -->
+  <component name="Example">
+    <template>
+      <section>
+        <nav>Menu</nav>
+        <main>
+          <heading>Accounts</heading>
+          <p>Every account settles at the end of its window.</p>
+        </main>
+      </section>
+    </template>
+    <style>
+      section { display: grid; columns: 1fr; gap: 1rem; }
+      @container (inline-size > 40rem) {
+        section { columns: 16rem 1fr; areas: "nav main"; }
+      }
+      nav { area: nav; }
+      main { area: main; }
+      @prefers (motion: reduce) { * { transition: none; } }
+    </style>
+  </component>
+</weft>

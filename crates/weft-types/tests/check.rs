@@ -220,3 +220,74 @@ fn results_must_match_both_cases() {
     let src = search("got(r: Result<int, string>) => n = match r {\n ok(v) => v,\n}");
     assert_error(&src, "missing `err(_)`");
 }
+
+// ----- Templates (slice 4) -----
+
+#[test]
+fn the_template_becomes_a_typed_view() {
+    use weft_types::hir::ViewNode;
+    let src = include_str!("../../weft-syntax/tests/examples/24-counter.weft");
+    let m = check(src).unwrap();
+    let view = &m.components[0].template;
+    let Some(ViewNode::Element(section)) = view.iter().find(|n| matches!(n, ViewNode::Element(_)))
+    else {
+        panic!("expected the section, got {view:?}");
+    };
+    assert_eq!(section.tag, "section");
+    let tags: Vec<_> = section
+        .children
+        .iter()
+        .filter_map(|n| match n {
+            ViewNode::Element(e) => Some(e.tag.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tags, ["heading", "output", "button", "button"]);
+    let Some(ViewNode::Element(heading)) = section
+        .children
+        .iter()
+        .find(|n| matches!(n, ViewNode::Element(_)))
+    else {
+        panic!()
+    };
+    assert!(matches!(&heading.children[..], [ViewNode::Value(e)] if e.ty == Type::String));
+}
+
+#[test]
+fn if_tests_are_bools() {
+    assert_error(
+        &counter("<if test={count}><p>Some</p></if>", ACTIONS),
+        "expected `bool`, found `int`",
+    );
+    check(&counter(
+        "<if test={count > 0}><p>Some</p><elif test={count < 0} /><p>Less</p><else /><p>None</p></if>",
+        ACTIONS,
+    ))
+    .unwrap();
+}
+
+#[test]
+fn class_directives_are_bools() {
+    assert_error(
+        &counter("<p class:big={label}>Hi</p>", ACTIONS),
+        "expected `bool`, found `string`",
+    );
+}
+
+#[test]
+fn later_template_features_are_kept_as_markers() {
+    use weft_types::hir::ViewNode;
+    let m = check(&counter(
+        "<section><each item in={[1, 2]}><p>{item}</p></each></section>",
+        ACTIONS,
+    ))
+    .unwrap();
+    let Some(ViewNode::Element(section)) = m.components[0]
+        .template
+        .iter()
+        .find(|n| matches!(n, ViewNode::Element(_)))
+    else {
+        panic!()
+    };
+    assert!(matches!(&section.children[0], ViewNode::Later { what, .. } if what == "each"));
+}

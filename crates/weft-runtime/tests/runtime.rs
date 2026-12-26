@@ -138,3 +138,68 @@ fn a_trap_rolls_back_and_reports_a_fault() {
     assert_eq!(fault.trap, weft_script::Trap::DivisionByZero);
     assert_eq!(rt.state(id), &Value::record(vec![Value::Int(0)]));
 }
+
+#[test]
+fn the_view_follows_the_state() {
+    use weft_runtime::{Attr, View};
+    let src = r#"<weft version="1">
+<component name="V">
+  <props> label: string = "Count" </props>
+  <state> n: int = 0 </state>
+  <template>
+    <section class:big={n > 0}>
+      <heading>{label}:  {n}</heading>
+      <if test={n == 0}><p>None yet</p><elif test={n == 1} /><p>One</p><else /><p>Many</p></if>
+    </section>
+  </template>
+  <actions> bump => n += 1 </actions>
+</component>
+</weft>
+"#;
+    let module = check(src).unwrap();
+    let program = compile(&module);
+    let mut rt = Runtime::new(&program, Recorder::default());
+    let id = rt
+        .mount(0, Value::record(vec![Value::Str("Count".into())]))
+        .unwrap();
+    let text = |v: &[View]| format!("{v:?}");
+    let first = rt.view(id).unwrap();
+    let [
+        View::Element {
+            tag,
+            attrs,
+            children,
+        },
+    ] = &first[..]
+    else {
+        panic!("{first:?}")
+    };
+    assert_eq!(tag, "section");
+    assert_eq!(
+        attrs[0],
+        ("class:big".to_string(), Attr::Value(Value::Bool(false)))
+    );
+    // Whitespace between elements collapses to one space; text inside is trimmed.
+    assert!(
+        matches!(&children[0], View::Element { children, .. }
+        if children == &vec![View::Text("Count: 0".into())]),
+        "{children:?}"
+    );
+    assert!(text(children).contains("None yet"));
+    rt.dispatch(Envelope {
+        instance: id,
+        action: 0,
+        args: vec![],
+    });
+    rt.drain().unwrap();
+    assert!(text(&rt.view(id).unwrap()).contains("\"One\""));
+    rt.dispatch(Envelope {
+        instance: id,
+        action: 0,
+        args: vec![],
+    });
+    rt.drain().unwrap();
+    let v = rt.view(id).unwrap();
+    assert!(text(&v).contains("\"Many\""));
+    assert!(text(&v).contains("Bool(true)"));
+}
