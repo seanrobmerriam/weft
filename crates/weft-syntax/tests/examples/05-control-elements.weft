@@ -1,0 +1,23 @@
+<weft version="1">
+  <!-- From docs/standard.md, Control elements; wrapped in a template. -->
+  <component name="Example">
+    <template>
+      <if test={items.isEmpty()}>
+        <p>Nothing yet.</p>
+      <elif test={loading} />
+        <Spinner />
+      <else />
+        <each item in={items} key={item.id} index="i">
+          <Row item={item} position={i} />
+        </each>
+      </if>
+
+      <match on={status}>
+        <case Idle>Ready</case>
+        <case Loading>Loading…</case>
+        <case Failed(reason)>Could not load: {reason}</case>
+        <case Loaded(rows)><Table rows={rows} /></case>
+      </match>
+    </template>
+  </component>
+</weft>

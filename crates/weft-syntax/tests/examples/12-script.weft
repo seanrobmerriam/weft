@@ -1,0 +1,23 @@
+<weft version="1">
+  <!-- From docs/standard.md, Syntax at a glance. -->
+  <component name="Example">
+    <script>
+      type Line = { id: string, price: decimal, qty: int }
+
+      fn subtotal(lines: Line[]): decimal =>
+        lines.sum(l => l.price * l.qty)
+
+      fn parseAmount(text: string): Result<decimal, string> =>
+        match decimal.parse(text) {
+          some(d) if d >= 0d => ok(d),
+          _                  => err("Enter an amount of zero or more"),
+        }
+
+      fn label(s: Status): string => match s {
+        Idle      => "Ready",
+        Loading   => "Loading…",
+        Failed(m) => `Could not load: ${m}`,
+      }
+    </script>
+  </component>
+</weft>

@@ -1,0 +1,37 @@
+<weft version="1">
+  <!-- From docs/standard.md, Example: search with debounce and cancellation. -->
+  <component name="AccountSearch">
+    <script>
+      type SearchState = Idle | Loading | Loaded(Hit[]) | Failed(string)
+    </script>
+    <state>
+      query: string = ""
+      results: SearchState = Idle
+    </state>
+    <template>
+      <input type="search" label="Search accounts" value={query}
+             on:input="typed(event.value)" />
+      <match on={results}>
+        <case Idle />
+        <case Loading><Spinner /></case>
+        <case Loaded(hits)><HitList hits={hits} /></case>
+        <case Failed(reason)><p>Search failed: {reason}</p></case>
+      </match>
+    </template>
+    <actions>
+      typed(q: string) => {
+        query = q
+        if q.isEmpty() { results = Idle; cancel wait; cancel lookup }
+        else { do time.after(250ms) -> settled(q) as wait }
+      }
+      settled(q: string) => {
+        results = Loading
+        do http.get<Hit[]>(`/api/accounts?q=${q.urlEncode()}`) -> found as lookup
+      }
+      found(r: Result<Hit[], HttpError>) => results = match r {
+        ok(hits) => Loaded(hits),
+        err(e)   => Failed(e.message),
+      }
+    </actions>
+  </component>
+</weft>

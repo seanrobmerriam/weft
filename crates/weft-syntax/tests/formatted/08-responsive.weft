@@ -1,0 +1,12 @@
+<weft version="1">
+  <!-- From docs/standard.md, Responsive design. -->
+  <component name="Example">
+    <style>
+      section { display: grid; columns: 1fr; gap: 1rem; }
+      @container (inline-size > 40rem) {
+        section { columns: 16rem 1fr; areas: "nav main"; }
+      }
+      @prefers (motion: reduce) { * { transition: none; } }
+    </style>
+  </component>
+</weft>

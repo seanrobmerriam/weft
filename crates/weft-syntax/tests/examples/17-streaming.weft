@@ -1,0 +1,10 @@
+<weft version="1">
+  <!-- From docs/standard.md, Streaming; wrapped in a template. -->
+  <component name="Example">
+    <template>
+      <defer fallback={<Spinner />}>
+        <StatementHistory account={id} />
+      </defer>
+    </template>
+  </component>
+</weft>

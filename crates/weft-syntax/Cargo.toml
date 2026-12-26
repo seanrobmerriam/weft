@@ -1,12 +1,13 @@
 [package]
 name = "weft-syntax"
-description = "Lexers and parsers for markup and every sublanguage, a lossless syntax tree, and the canonical formatter behind weft fmt."
+description = "Lexers and parsers for Weft markup and every sublanguage, a lossless syntax tree, and the canonical formatter behind weft fmt."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+rowan = "0.16"
 
 [lints]
 workspace = true

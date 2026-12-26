@@ -1,0 +1,12 @@
+<weft version="1">
+  <!-- From docs/standard.md, Forms; wrapped in a template. -->
+  <component name="Example">
+    <template>
+      <form as={Signup} on:submit="register(event.values)">
+        <input name="email" type="email" label="Email" required />
+        <input name="seats" type="int" label="Seats" min="1" max="50" />
+        <button type="submit">Create account</button>
+      </form>
+    </template>
+  </component>
+</weft>

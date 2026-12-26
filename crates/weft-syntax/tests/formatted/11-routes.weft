@@ -1,0 +1,11 @@
+<weft version="1">
+  <!-- From docs/standard.md, Routing; wrapped in a document. -->
+  <document>
+    <routes>
+      "/" -> Home
+      "/accounts/:id" -> Account(id: string)
+      "/search?q" -> Search(q: string?)
+      _ -> NotFound
+    </routes>
+  </document>
+</weft>

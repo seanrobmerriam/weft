@@ -1,0 +1,12 @@
+<weft version="1">
+  <!-- From docs/standard.md, Stores. -->
+  <store name="Cart">
+    <state> lines: Line[] = [] </state>
+    <derived> total: decimal = lines.sum(l => l.price * l.qty) </derived>
+    <actions>
+      add(p: Product) => lines ++= [{ id: p.id, price: p.price, qty: 1 }]
+      remove(id: string) => lines = lines.filter(l => l.id != id)
+    </actions>
+    <persist> local, version: 2 </persist>
+  </store>
+</weft>

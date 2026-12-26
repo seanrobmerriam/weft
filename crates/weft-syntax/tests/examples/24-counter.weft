@@ -1,0 +1,30 @@
+<weft version="1">
+  <component name="Counter">
+    <props>
+      initial: int = 0
+      label: string = "Count"
+    </props>
+    <state>
+      count: int = initial
+    </state>
+    <events>
+      changed(count: int)
+    </events>
+    <template>
+      <section>
+        <heading>{label}</heading>
+        <output>{count}</output>
+        <button on:click="decrement">Decrease</button>
+        <button on:click="increment">Increase</button>
+      </section>
+    </template>
+    <style>
+      section { display: stack; gap: 1rem; }
+      output { font-size: 2rem; }
+    </style>
+    <actions>
+      increment => { count += 1; emit changed(count) }
+      decrement => { count -= 1; emit changed(count) }
+    </actions>
+  </component>
+</weft>

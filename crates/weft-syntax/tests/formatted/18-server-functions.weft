@@ -1,0 +1,13 @@
+<weft version="1">
+  <!-- From docs/standard.md, Server functions. -->
+  <server>
+    fn transfer(from: AccountId, to: AccountId, amount: decimal): Task<Result<Receipt, TransferError>> {
+      if amount <= 0d { return err(InvalidAmount) }
+      // Ledger.post checks the balance inside the same transaction that posts the entries
+      let result <- db.tx(Ledger.post(from, to, amount))
+      result
+    }
+
+    fn rates(): Task<Rate[]> = native("fx::current_rates")
+  </server>
+</weft>
