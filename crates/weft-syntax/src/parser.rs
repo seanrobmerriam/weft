@@ -23,6 +23,24 @@ pub(crate) fn parse(src: &str, tokens: Vec<Token>) -> PResult<GreenNode> {
     Ok(p.builder.finish())
 }
 
+/// Parses a stand-alone expression into a `ROOT` node.
+pub(crate) fn parse_expression(src: &str, tokens: Vec<Token>) -> PResult<GreenNode> {
+    let mut p = Parser {
+        src,
+        tokens,
+        pos: 0,
+        builder: GreenNodeBuilder::new(),
+    };
+    p.builder.start_node(WeftLang::kind_to_raw(ROOT));
+    p.expr()?;
+    if !p.at(EOF) {
+        return p.err(format!("unexpected {} after the expression", p.found()));
+    }
+    p.eat_trivia();
+    p.finish();
+    Ok(p.builder.finish())
+}
+
 struct Parser<'a> {
     src: &'a str,
     tokens: Vec<Token>,

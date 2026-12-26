@@ -209,6 +209,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "weft-syntax",
+ "weft-test",
+ "weft-types",
 ]
 
 [[package]]
@@ -234,10 +236,18 @@ version = "0.1.0"
 [[package]]
 name = "weft-runtime"
 version = "0.1.0"
+dependencies = [
+ "weft-script",
+ "weft-types",
+]
 
 [[package]]
 name = "weft-script"
 version = "0.1.0"
+dependencies = [
+ "weft-syntax",
+ "weft-types",
+]
 
 [[package]]
 name = "weft-server"
@@ -257,10 +267,18 @@ dependencies = [
 [[package]]
 name = "weft-test"
 version = "0.1.0"
+dependencies = [
+ "weft-runtime",
+ "weft-script",
+ "weft-types",
+]
 
 [[package]]
 name = "weft-types"
 version = "0.1.0"
+dependencies = [
+ "weft-syntax",
+]
 
 [[package]]
 name = "windows-link"

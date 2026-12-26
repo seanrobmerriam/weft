@@ -1,12 +1,14 @@
 [package]
 name = "weft-runtime"
-description = "The message queue, component instances, drafts and commits, field masks, command bookkeeping, subscriptions, workers and supervision. Generic over a Host."
+description = "The Weft runtime: message queue, component instances, commits, and command bookkeeping behind a Host."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-script = { path = "../weft-script" }
+weft-types = { path = "../weft-types" }
 
 [lints]
 workspace = true
