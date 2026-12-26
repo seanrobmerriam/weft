@@ -1,0 +1,56 @@
+<weft version="1">
+  <!-- AccountSearch and its effects test, as written in docs/standard.md. The standard
+       uses Hit and hit() without defining them, so this module adds both. -->
+  <script>
+    type Hit = { name: string }
+    fn hit(name: string): Hit => { name: name }
+  </script>
+
+  <component name="AccountSearch">
+    <script>
+      type SearchState = Idle | Loading | Loaded(Hit[]) | Failed(string)
+    </script>
+    <state>
+      query: string = ""
+      results: SearchState = Idle
+    </state>
+    <template>
+      <input type="search" label="Search accounts" value={query}
+             on:input="typed(event.value)" />
+      <match on={results}>
+        <case Idle />
+        <case Loading><Spinner /></case>
+        <case Loaded(hits)><HitList hits={hits} /></case>
+        <case Failed(reason)><p>Search failed: {reason}</p></case>
+      </match>
+    </template>
+    <actions>
+      typed(q: string) => {
+        query = q
+        if q.isEmpty() { results = Idle; cancel wait; cancel lookup }
+        else { do time.after(250ms) -> settled(q) as wait }
+      }
+      settled(q: string) => {
+        results = Loading
+        do http.get<Hit[]>(`/api/accounts?q=${q.urlEncode()}`) -> found as lookup
+      }
+      found(r: Result<Hit[], HttpError>) => results = match r {
+        ok(hits) => Loaded(hits),
+        err(e)   => Failed(e.message),
+      }
+    </actions>
+  </component>
+
+  <tests for="AccountSearch">
+    test "only the settled query reaches the network" {
+      send typed("ac")
+      send typed("acm")
+      expect pending == [time.after(250ms) -> settled("acm") as wait]
+      resolve wait
+      expect state.results == Loading
+      expect commands == [http.get<Hit[]>("/api/accounts?q=acm") -> found as lookup]
+      resolve lookup with ok([hit("Acme")])
+      expect state.results == Loaded([hit("Acme")])
+    }
+  </tests>
+</weft>
