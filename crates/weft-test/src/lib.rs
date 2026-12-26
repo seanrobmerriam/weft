@@ -1,12 +1,20 @@
-//! Runs a module's `tests` blocks headless.
+//! Runs a module's `tests` blocks headless, on the runtime with the test host.
 //!
-//! This slice runs action tests: `given props`, `given state`, `send`, `expect` and
-//! `forall` properties. Tests that render or resolve commands are reported as skipped
-//! until the renderer and the runtime test host exist.
+//! Action and effect tests run: `given props`, `given state`, `send`, `expect`,
+//! `resolve`, `advance` and `forall` properties. Commands never run for real: a test
+//! sees them as data in `commands` and `pending`, finishes them with `resolve`, and fires
+//! timers with `advance`. Tests that render are reported as skipped until the renderer
+//! exists.
 
-use weft_script::{Machine, Program, Value, compile, compile_expr};
+mod host;
+mod show;
+
+pub use host::TestHost;
+
+use weft_runtime::{Envelope, InstanceId, Runtime};
+use weft_script::{Env, Machine, Program, Value, compile, compile_expr};
 use weft_types::Diagnostic;
-use weft_types::hir::{Component, Step, Test};
+use weft_types::hir::{BinOp, Component, Expr, ExprKind, Module, Step, Test};
 
 /// How one test ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +58,8 @@ pub fn run_module(src: &str) -> Result<Report, Diagnostic> {
             let outcome = match &test.skip {
                 Some(why) => Outcome::Skipped(why.clone()),
                 None => Runner {
+                    src,
+                    module: &module,
                     program: &program,
                     comp_index: suite.component,
                     comp,
@@ -67,16 +77,18 @@ pub fn run_module(src: &str) -> Result<Report, Diagnostic> {
 }
 
 struct Runner<'a> {
+    src: &'a str,
+    module: &'a Module,
     program: &'a Program,
     comp_index: usize,
     comp: &'a Component,
 }
 
-/// A component instance as a test sees it.
-struct Instance {
+/// One run of a test: the runtime, and the instance once it has mounted.
+struct Case<'a> {
+    rt: Runtime<'a, TestHost>,
     prop_overrides: Vec<Option<Value>>,
-    mounted: Option<(Value, Value)>,
-    events: Vec<Value>,
+    id: Option<InstanceId>,
 }
 
 impl<'a> Runner<'a> {
@@ -100,8 +112,7 @@ impl<'a> Runner<'a> {
                 Err(msg) => Outcome::Failed(msg),
             },
             [(local, name, lo, hi)] => {
-                let blank = Value::record(vec![]);
-                let eval_int = |e| match self.eval(e, &blank, &blank, &[], &[]) {
+                let eval_int = |e| match self.eval_alone(e) {
                     Ok(Value::Int(i)) => Ok(i),
                     Ok(other) => Err(format!("a range bound must be an int, found {other}")),
                     Err(m) => Err(m),
@@ -150,77 +161,109 @@ impl<'a> Runner<'a> {
     fn case(&self, test: &Test, locals: &[Value]) -> Result<(), String> {
         let mut locals = locals.to_vec();
         locals.resize(test.locals, Value::Unit);
-        let mut inst = Instance {
+        let mut case = Case {
+            rt: Runtime::new(self.program, TestHost::default()),
             prop_overrides: vec![None; self.comp.props.len()],
-            mounted: None,
-            events: Vec::new(),
+            id: None,
         };
-        let blank = Value::record(vec![]);
         for step in &test.steps {
             match step {
                 Step::Forall { .. } => {}
                 Step::GivenProps(values) => {
-                    if inst.mounted.is_some() {
+                    if case.id.is_some() {
                         return Err("`given props` must come before the component mounts".into());
                     }
                     for (i, e) in values {
-                        inst.prop_overrides[*i] =
-                            Some(self.eval(e, &blank, &blank, &locals, &[])?);
+                        case.prop_overrides[*i] = Some(self.eval_with(e, &locals, None)?);
                     }
                 }
                 Step::GivenState(values) => {
-                    let (mut state, props) = self.mounted(&mut inst)?;
+                    let id = self.mounted(&mut case)?;
+                    let mut state = case.rt.state(id).clone();
                     for (i, e) in values {
-                        let v = self.eval(e, &state, &props, &locals, &inst.events)?;
+                        let v = self.eval_with(e, &locals, Some((&case.rt, id)))?;
                         state.set_path(&[*i as u32], v);
                     }
-                    inst.mounted = Some((state, props));
+                    case.rt.set_state(id, state);
                 }
                 Step::Send { action, args } => {
-                    let (state, props) = self.mounted(&mut inst)?;
+                    let id = self.mounted(&mut case)?;
                     let mut values = Vec::new();
                     for a in args {
-                        values.push(self.eval(a, &state, &props, &locals, &inst.events)?);
+                        values.push(self.eval_with(a, &locals, Some((&case.rt, id)))?);
                     }
-                    let mut m = Machine::new(self.program);
-                    match m.run_action(self.comp_index, *action, &state, &props, values) {
-                        Ok(commit) => {
-                            inst.mounted = Some((commit.state, props));
-                            inst.events = commit.events;
-                        }
-                        Err(trap) => {
-                            let name = &self.comp.actions[*action].name;
-                            return Err(format!(
-                                "`{name}` trapped with {trap}, and its changes were rolled back"
-                            ));
-                        }
-                    }
+                    case.rt.dispatch(Envelope {
+                        instance: id,
+                        action: *action as u32,
+                        args: values,
+                    });
+                    self.drain(&mut case)?;
                 }
                 Step::Expect { expr, text } => {
-                    let (state, props) = self.mounted(&mut inst)?;
-                    match self.eval(expr, &state, &props, &locals, &inst.events)? {
-                        Value::Bool(true) => {}
-                        _ => return Err(format!("expected `{text}`")),
+                    let id = self.mounted(&mut case)?;
+                    let ctx = Some((&case.rt, id));
+                    if self.eval_with(expr, &locals, ctx)? != Value::Bool(true) {
+                        return Err(self.explain(expr, text, &locals, ctx));
                     }
+                }
+                Step::Resolve { name, value } => {
+                    let id = self.mounted(&mut case)?;
+                    let Some(handle) = case.rt.running_named(id, name) else {
+                        return Err(format!("no running command is named `{name}`"));
+                    };
+                    let result = match value {
+                        Some(e) => self.eval_with(e, &locals, Some((&case.rt, id)))?,
+                        None => Value::Unit,
+                    };
+                    case.rt.host.forget(handle);
+                    case.rt.complete(handle, result);
+                    self.drain(&mut case)?;
+                }
+                Step::Advance(e) => {
+                    let id = self.mounted(&mut case)?;
+                    let Value::Duration(ms) = self.eval_with(e, &locals, Some((&case.rt, id)))?
+                    else {
+                        return Err("`advance` takes a duration".into());
+                    };
+                    let until = case.rt.host.now.saturating_add(ms);
+                    while let Some((handle, due)) = case.rt.host.take_due(until) {
+                        case.rt.host.now = due;
+                        case.rt.complete(handle, Value::Unit);
+                        self.drain(&mut case)?;
+                    }
+                    case.rt.host.now = until;
                 }
             }
         }
         Ok(())
     }
 
-    /// Mounts the component on first use: props from overrides and defaults, then state
-    /// from its initializers.
-    fn mounted(&self, inst: &mut Instance) -> Result<(Value, Value), String> {
-        if let Some(m) = &inst.mounted {
-            return Ok(m.clone());
+    fn drain(&self, case: &mut Case<'_>) -> Result<(), String> {
+        case.rt.drain().map_err(|f| {
+            let name = &self.comp.actions[f.action as usize].name;
+            format!(
+                "`{name}` trapped with {}, and its changes were rolled back",
+                f.trap
+            )
+        })
+    }
+
+    /// Mounts the component on first use, with props from overrides and defaults.
+    fn mounted(&self, case: &mut Case<'_>) -> Result<InstanceId, String> {
+        if let Some(id) = case.id {
+            return Ok(id);
         }
-        let blank = Value::record(vec![]);
         let compiled = &self.program.components[self.comp_index];
         let mut props = Vec::new();
         for (i, p) in self.comp.props.iter().enumerate() {
-            let v = match (&inst.prop_overrides[i], &compiled.prop_defaults[i]) {
+            let v = match (&case.prop_overrides[i], &compiled.prop_defaults[i]) {
                 (Some(v), _) => v.clone(),
-                (None, Some(chunk)) => self.run_chunk(chunk, &blank, &blank, &[], &[])?,
+                (None, Some(chunk)) => {
+                    let mut env = Env::new(Value::record(vec![]), Value::record(vec![]));
+                    Machine::new(self.program)
+                        .run(chunk, &mut env, vec![])
+                        .map_err(|t| format!("the default of `{}` trapped with {t}", p.name))?
+                }
                 (None, None) => {
                     return Err(format!(
                         "the required prop `{}` has no value; add it with `given props`",
@@ -230,41 +273,60 @@ impl<'a> Runner<'a> {
             };
             props.push(v);
         }
-        let props = Value::record(props);
-        let mut state = Vec::new();
-        for chunk in &compiled.state_inits {
-            state.push(self.run_chunk(chunk, &blank, &props, &[], &[])?);
+        let id = case
+            .rt
+            .mount(self.comp_index, Value::record(props))
+            .map_err(|t| format!("a state initializer trapped with {t}"))?;
+        case.id = Some(id);
+        Ok(id)
+    }
+
+    fn eval_alone(&self, e: &Expr) -> Result<Value, String> {
+        self.eval_with(e, &[], None)
+    }
+
+    /// Evaluates a test expression, with the instance's state, props, events and commands
+    /// in view once it has mounted.
+    fn eval_with(
+        &self,
+        e: &Expr,
+        locals: &[Value],
+        inst: Option<(&Runtime<'_, TestHost>, InstanceId)>,
+    ) -> Result<Value, String> {
+        let mut env = Env::new(Value::record(vec![]), Value::record(vec![]));
+        if let Some((rt, id)) = inst {
+            env.state = rt.state(id).clone();
+            env.props = rt.props(id).clone();
+            env.events = rt.last_events(id).to_vec();
+            env.commands = rt.last_commands(id).to_vec();
+            env.pending = rt.pending(id);
         }
-        let m = (Value::record(state), props);
-        inst.mounted = Some(m.clone());
-        Ok(m)
-    }
-
-    fn eval(
-        &self,
-        e: &weft_types::hir::Expr,
-        state: &Value,
-        props: &Value,
-        locals: &[Value],
-        events: &[Value],
-    ) -> Result<Value, String> {
         let chunk = compile_expr(e, locals.len());
-        self.run_chunk(&chunk, state, props, locals, events)
+        Machine::new(self.program)
+            .run(&chunk, &mut env, locals.to_vec())
+            .map_err(|t| format!("trapped with {t}"))
     }
 
-    fn run_chunk(
+    /// Why an expectation failed: for a comparison, what its left side was.
+    fn explain(
         &self,
-        chunk: &weft_script::Chunk,
-        state: &Value,
-        props: &Value,
+        expr: &Expr,
+        text: &str,
         locals: &[Value],
-        events: &[Value],
-    ) -> Result<Value, String> {
-        let mut env = weft_script::Env::new(state.clone(), props.clone());
-        env.events = events.to_vec();
-        Machine::new(self.program)
-            .run(chunk, &mut env, locals.to_vec())
-            .map_err(|t| format!("trapped with {t}"))
+        inst: Option<(&Runtime<'_, TestHost>, InstanceId)>,
+    ) -> String {
+        if let ExprKind::Binary(BinOp::Eq | BinOp::Ne, left, _) = &expr.kind {
+            if let Ok(v) = self.eval_with(left, locals, inst) {
+                let left_text = self
+                    .src
+                    .get(left.span.start..left.span.end)
+                    .unwrap_or("")
+                    .trim();
+                let shown = show::show(&v, &left.ty, self.module, self.comp);
+                return format!("expected `{text}`, but `{left_text}` was {shown}");
+            }
+        }
+        format!("expected `{text}`")
     }
 }
 

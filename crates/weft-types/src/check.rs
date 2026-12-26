@@ -53,6 +53,8 @@ struct CompInfo {
     events: Vec<EventDecl>,
     event_union: usize,
     actions: Vec<(String, Vec<(String, Type)>)>,
+    /// Names given with `do ... as name`, and the type each yields once it is known.
+    commands: Vec<(String, Option<Type>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -324,11 +326,27 @@ impl<'a> Checker<'a> {
         match node.kind() {
             NAME_TYPE => {
                 if let Some(args) = node.children().find(|n| n.kind() == TYPE_ARGS) {
-                    return self.unsupported(
-                        &args,
-                        "a generic type",
-                        "arrives with generics in a later slice",
-                    );
+                    let base = ident(node).unwrap_or_default();
+                    let mut tys = Vec::new();
+                    for a in args.children() {
+                        tys.push(self.resolve_type(&a, depth + 1)?);
+                    }
+                    return match (base.as_str(), tys.as_slice()) {
+                        ("Result", [t, e]) => {
+                            Ok(Type::Result(Box::new(t.clone()), Box::new(e.clone())))
+                        }
+                        ("Cmd", [t]) => Ok(Type::Cmd(Box::new(t.clone()))),
+                        ("Result", _) => self.err(
+                            &args,
+                            "`Result` takes two types, like `Result<int, string>`",
+                        ),
+                        ("Cmd", _) => self.err(&args, "`Cmd` takes one type, like `Cmd<int>`"),
+                        _ => self.unsupported(
+                            &args,
+                            "a generic type",
+                            "arrives with generics in a later slice",
+                        ),
+                    };
                 }
                 let name = trimmed_text(node);
                 if let Some(t) = builtin_type(&name) {
@@ -544,6 +562,18 @@ impl<'a> Checker<'a> {
                 })
                 .collect(),
         });
+        let mut commands: Vec<(String, Option<Type>)> = Vec::new();
+        for b in child_elements(comp).filter(|b| tag(b) == "actions") {
+            for n in b.descendants().filter(|n| n.kind() == CMD_NAME) {
+                let cname = sig_tokens(&n)
+                    .get(1)
+                    .map(|t| t.text().to_string())
+                    .unwrap_or_default();
+                if !commands.iter().any(|(c, _)| c == &cname) {
+                    commands.push((cname, None));
+                }
+            }
+        }
         self.comps.push(CompInfo {
             name,
             props,
@@ -551,6 +581,7 @@ impl<'a> Checker<'a> {
             events,
             event_union,
             actions,
+            commands,
         });
         Ok(())
     }
@@ -659,6 +690,11 @@ impl<'a> Checker<'a> {
             events: info.events.clone(),
             event_union: info.event_union,
             actions,
+            commands: info
+                .commands
+                .iter()
+                .map(|(n, t)| (n.clone(), t.clone().unwrap_or(Type::Unknown)))
+                .collect(),
         });
         Ok(())
     }
@@ -880,8 +916,45 @@ impl<'a> Checker<'a> {
                     out.push(Stmt::Expr(e));
                 }
             }
-            DO_STMT | CANCEL_STMT => {
-                return self.unsupported(node, "a command", LATER_RUNTIME);
+            DO_STMT => {
+                if sc.ctx != Ctx::Action {
+                    return self.err(node, "`do` is only allowed in a component's actions");
+                }
+                let inner = node.children().next().expect("command");
+                let e = self.expr(&inner, None, sc)?;
+                let Type::Cmd(result) = &e.ty else {
+                    return self.err(
+                        &inner,
+                        format!(
+                            "`do` takes a command, like `time.after(1s)`; found `{}`",
+                            e.ty
+                        ),
+                    );
+                };
+                let has_target = matches!(&e.kind, ExprKind::BindCmd(_, b) if b.target.is_some());
+                if **result != Type::Unit && !has_target {
+                    return self.err(
+                        &inner,
+                        format!("this command yields `{result}`; send the result to a message with `-> message`"),
+                    );
+                }
+                out.push(Stmt::Do(e));
+            }
+            CANCEL_STMT => {
+                let name = sig_tokens(node)
+                    .get(1)
+                    .map(|t| t.text().to_string())
+                    .unwrap_or_default();
+                let Some(ci) = sc.comp.filter(|_| sc.ctx == Ctx::Action) else {
+                    return self.err(node, "`cancel` is only allowed in a component's actions");
+                };
+                if !self.comps[ci].commands.iter().any(|(c, _)| c == &name) {
+                    return self.err(
+                        node,
+                        format!("no command is named `{name}`; name one with `do ... as {name}`"),
+                    );
+                }
+                out.push(Stmt::Cancel(name));
             }
             REPLY_STMT => {
                 return self.unsupported(
@@ -1028,6 +1101,13 @@ impl<'a> Checker<'a> {
 
     fn expr(&mut self, node: &SyntaxNode, expected: Option<&Type>, sc: &mut Scope) -> R<Expr> {
         match node.kind() {
+            LITERAL
+                if sig_tokens(node).first().is_some_and(|t| {
+                    t.kind() == STRING && (t.text().starts_with('`') || t.text().contains("${"))
+                }) =>
+            {
+                self.interp_string(node, sc)
+            }
             LITERAL => self.literal(node, expected),
             NAME_REF => self.name(node, sc),
             PAREN_EXPR => {
@@ -1096,17 +1176,13 @@ impl<'a> Checker<'a> {
             IF_EXPR => self.if_expr(node, expected, sc),
             MATCH_EXPR => self.match_expr(node, expected, sc),
             BLOCK => self.value_block(node, expected, sc),
-            CMD_EXPR => self.unsupported(node, "a command", LATER_RUNTIME),
+            CMD_EXPR => self.bind_cmd(node, sc),
             LAMBDA => self.unsupported(
                 node,
                 "a lambda",
                 "arrives with the collection library in a later slice",
             ),
-            GENERIC_EXPR => self.unsupported(
-                node,
-                "a generic call",
-                "arrives with generics in a later slice",
-            ),
+            GENERIC_EXPR => self.err(node, "type arguments go on a call, like `http.get<T>(url)`"),
             INDEX_EXPR => self.unsupported(
                 node,
                 "indexing",
@@ -1145,11 +1221,30 @@ impl<'a> Checker<'a> {
                     );
                 }
                 if !suffix.is_empty() {
-                    return self.unsupported(
-                        node,
-                        &format!("the unit `{suffix}`"),
-                        "arrives with durations in a later slice",
-                    );
+                    let factor = match suffix.as_str() {
+                        "ms" => 1,
+                        "s" => 1_000,
+                        "m" => 60_000,
+                        "h" => 3_600_000,
+                        _ => {
+                            return self.err(
+                                node,
+                                format!("unknown unit `{suffix}`; durations use ms, s, m or h"),
+                            );
+                        }
+                    };
+                    let number = &digits[..digits.len() - suffix.len()];
+                    let Some(ms) = number
+                        .parse::<i64>()
+                        .ok()
+                        .and_then(|n| n.checked_mul(factor))
+                    else {
+                        return self.err(
+                            node,
+                            "a duration must be a whole number of its unit that fits in 64 bits",
+                        );
+                    };
+                    return Ok(self.mk(node, ExprKind::Lit(Lit::Duration(ms)), Type::Duration));
                 }
                 if digits.contains('.') {
                     match digits.parse::<f64>() {
@@ -1225,6 +1320,15 @@ impl<'a> Checker<'a> {
                         )));
                         return Ok(self.mk(node, ExprKind::Events, ty));
                     }
+                    "commands" | "pending" => {
+                        let ty = Type::List(Box::new(Type::Cmd(Box::new(Type::Unknown))));
+                        let kind = if name == "commands" {
+                            ExprKind::Commands
+                        } else {
+                            ExprKind::Pending
+                        };
+                        return Ok(self.mk(node, kind, ty));
+                    }
                     _ => {}
                 }
             }
@@ -1269,18 +1373,14 @@ impl<'a> Checker<'a> {
         self.err(node, format!("unknown name `{name}`"))
     }
 
-    fn call(&mut self, node: &SyntaxNode, _expected: Option<&Type>, sc: &mut Scope) -> R<Expr> {
+    fn call(&mut self, node: &SyntaxNode, expected: Option<&Type>, sc: &mut Scope) -> R<Expr> {
         let mut ch = node.children();
         let callee = ch.next().expect("callee");
         let args = ch.next();
+        if matches!(callee.kind(), FIELD_EXPR | GENERIC_EXPR) {
+            return self.member_call(node, &callee, args, sc);
+        }
         if callee.kind() != NAME_REF {
-            if callee.kind() == FIELD_EXPR {
-                return self.unsupported(
-                    &callee,
-                    "a method call",
-                    "arrives with the standard library in a later slice",
-                );
-            }
             return self.err(
                 &callee,
                 "only named functions and constructors can be called",
@@ -1330,7 +1430,311 @@ impl<'a> Checker<'a> {
                 Type::Union(u, union.name),
             ));
         }
+        if name == "ok" || name == "err" {
+            let is_ok = name == "ok";
+            let nodes: Vec<SyntaxNode> = args.map(|a| a.children().collect()).unwrap_or_default();
+            let [arg] = nodes.as_slice() else {
+                return self.err(node, format!("`{name}` takes one value"));
+            };
+            let (t, e) = match expected {
+                Some(Type::Result(t, e)) => ((**t).clone(), (**e).clone()),
+                _ => (Type::Unknown, Type::Unknown),
+            };
+            let hint = if is_ok { t.clone() } else { e.clone() };
+            let v = self.expr(arg, Some(&hint), sc)?;
+            self.expect_type(arg, &hint, &v.ty)?;
+            let ty = if is_ok {
+                Type::Result(Box::new(v.ty.clone()), Box::new(e))
+            } else {
+                Type::Result(Box::new(t), Box::new(v.ty.clone()))
+            };
+            return Ok(self.mk(node, ExprKind::ResultCtor(is_ok, Box::new(v)), ty));
+        }
         self.err(&callee, format!("unknown function `{name}`"))
+    }
+
+    /// `module.op<T>(args)` builds a command; `value.method(args)` calls a built-in method.
+    fn member_call(
+        &mut self,
+        node: &SyntaxNode,
+        callee: &SyntaxNode,
+        args: Option<SyntaxNode>,
+        sc: &mut Scope,
+    ) -> R<Expr> {
+        let (field, type_args) = if callee.kind() == GENERIC_EXPR {
+            let mut ch = callee.children();
+            (ch.next().expect("generic base"), ch.next())
+        } else {
+            (callee.clone(), None)
+        };
+        if field.kind() != FIELD_EXPR {
+            return self.err(
+                callee,
+                "type arguments go on a command, like `http.get<T>(url)`",
+            );
+        }
+        let base = field.children().next().expect("receiver");
+        let op = sig_tokens(&field)
+            .last()
+            .map(|t| t.text().to_string())
+            .unwrap_or_default();
+        let module = (base.kind() == NAME_REF)
+            .then(|| ident(&base).unwrap_or_default())
+            .filter(|m| COMMAND_MODULES.contains(&m.as_str()) && sc.lookup(m).is_none());
+        if let Some(module) = module {
+            let mut tys = Vec::new();
+            if let Some(ta) = &type_args {
+                for t in ta.children() {
+                    tys.push(self.resolve_type(&t, 0)?);
+                }
+            }
+            let (params, result): (Vec<Type>, Type) =
+                match (module.as_str(), op.as_str(), tys.as_slice()) {
+                    ("time", "after", []) => (vec![Type::Duration], Type::Unit),
+                    ("http", "get", [t]) => (
+                        vec![Type::String],
+                        Type::Result(Box::new(t.clone()), Box::new(http_error())),
+                    ),
+                    ("http", "get", _) => {
+                        return self.err(
+                            callee,
+                            "`http.get` takes the response type, like `http.get<Item[]>(url)`",
+                        );
+                    }
+                    _ => {
+                        return self.unsupported(
+                            callee,
+                            &format!("the command `{module}.{op}`"),
+                            "arrives in a later slice; `time.after` and `http.get` work now",
+                        );
+                    }
+                };
+            let params: Vec<(String, Type)> =
+                params.into_iter().map(|t| (String::new(), t)).collect();
+            let args = self.args(node, args, &params, &format!("`{module}.{op}`"), sc)?;
+            let effect = Effect {
+                module,
+                op,
+                type_args: tys.iter().map(|t| t.to_string()).collect(),
+            };
+            return Ok(self.mk(
+                node,
+                ExprKind::Effect(effect, args),
+                Type::Cmd(Box::new(result)),
+            ));
+        }
+        if type_args.is_some() {
+            return self.err(
+                callee,
+                "type arguments go on a command, like `http.get<T>(url)`",
+            );
+        }
+        let recv = self.expr(&base, None, sc)?;
+        let (builtin, ret) = match (&recv.ty, op.as_str()) {
+            (Type::String, "isEmpty") => (Builtin::StrIsEmpty, Type::Bool),
+            (Type::String, "length") => (Builtin::StrLength, Type::Int),
+            (Type::String, "urlEncode") => (Builtin::StrUrlEncode, Type::String),
+            (Type::String, "trim") => (Builtin::StrTrim, Type::String),
+            (Type::List(_), "isEmpty") => (Builtin::ListIsEmpty, Type::Bool),
+            (Type::List(_), "length") => (Builtin::ListLength, Type::Int),
+            (t, m) => {
+                return self.unsupported(
+                    &field,
+                    &format!("the method `{m}` on `{t}`"),
+                    "arrives with the standard library in a later slice",
+                );
+            }
+        };
+        let given = args.map(|a| a.children().count()).unwrap_or(0);
+        if given != 0 {
+            return self.err(
+                node,
+                format!("`{op}` takes no values, but {given} were given"),
+            );
+        }
+        Ok(self.mk(node, ExprKind::Builtin(builtin, vec![recv]), ret))
+    }
+
+    /// `cmd -> message(args) as name policy`.
+    fn bind_cmd(&mut self, node: &SyntaxNode, sc: &mut Scope) -> R<Expr> {
+        let children: Vec<SyntaxNode> = node.children().collect();
+        let cmd_node = &children[0];
+        let cmd = self.expr(cmd_node, None, sc)?;
+        let Type::Cmd(result) = cmd.ty.clone() else {
+            return self.err(
+                cmd_node,
+                format!(
+                    "`->` and `as` follow a command, like `time.after(1s)`; found `{}`",
+                    cmd.ty
+                ),
+            );
+        };
+        let has_arrow = sig_tokens(node).iter().any(|t| t.kind() == THIN_ARROW);
+        let mut target = None;
+        let mut pass_result = false;
+        if has_arrow {
+            let msg = &children[1];
+            let Some(ci) = sc.comp else {
+                return self.err(msg, "a command's message must belong to a component");
+            };
+            let (callee, arg_list) = match msg.kind() {
+                NAME_REF => (msg.clone(), None),
+                _ => {
+                    let mut ch = msg.children();
+                    (ch.next().expect("callee"), ch.next())
+                }
+            };
+            let aname = ident(&callee).unwrap_or_default();
+            let comp = &self.comps[ci];
+            let Some(ai) = comp.actions.iter().position(|(n, _)| n == &aname) else {
+                return self.err(
+                    msg,
+                    format!("`{aname}` is not a message of `{}`", comp.name),
+                );
+            };
+            let params = comp.actions[ai].1.clone();
+            let given = arg_list.as_ref().map(|a| a.children().count()).unwrap_or(0);
+            let fixed = if *result == Type::Unit {
+                params.clone()
+            } else {
+                let Some((last, rest)) = params.split_last() else {
+                    return self.err(msg, format!("`{aname}` takes no values, so it can't receive this command's `{result}`"));
+                };
+                if !last.1.accepts(&result) {
+                    return self.err(
+                        msg,
+                        format!(
+                            "`{aname}` receives `{}` last, but this command yields `{result}`",
+                            last.1
+                        ),
+                    );
+                }
+                if given != rest.len() {
+                    return self.err(
+                        msg,
+                        format!("`{aname}` takes {} value(s) before the command's result, but {given} were given", rest.len()),
+                    );
+                }
+                pass_result = true;
+                rest.to_vec()
+            };
+            let args = self.args(msg, arg_list, &fixed, &format!("the message `{aname}`"), sc)?;
+            target = Some((ai, args));
+        }
+        let mut name = None;
+        let mut policy = Policy::Latest;
+        if let Some(n) = children.iter().find(|n| n.kind() == CMD_NAME) {
+            let toks = sig_tokens(n);
+            let cname = toks
+                .get(1)
+                .map(|t| t.text().to_string())
+                .unwrap_or_default();
+            policy = match toks.get(2).map(|t| t.text()) {
+                Some("first") => Policy::First,
+                Some("queue") => Policy::Queue,
+                _ => Policy::Latest,
+            };
+            if let (Ctx::Action, Some(ci)) = (sc.ctx, sc.comp) {
+                if let Some(entry) = self.comps[ci]
+                    .commands
+                    .iter_mut()
+                    .find(|(c, _)| c == &cname)
+                {
+                    match &entry.1 {
+                        Some(t) if !t.accepts(&result) || !result.accepts(t) => {
+                            let t = t.clone();
+                            return self.err(n, format!("the command `{cname}` yields `{result}` here but `{t}` elsewhere"));
+                        }
+                        _ => entry.1 = Some((*result).clone()),
+                    }
+                }
+            }
+            name = Some(cname);
+        }
+        let binding = CmdBinding {
+            target,
+            pass_result,
+            name,
+            policy,
+        };
+        Ok(self.mk(
+            node,
+            ExprKind::BindCmd(Box::new(cmd), Box::new(binding)),
+            Type::Cmd(result),
+        ))
+    }
+
+    /// A string with `${...}` parts.
+    fn interp_string(&mut self, node: &SyntaxNode, sc: &mut Scope) -> R<Expr> {
+        let tok = sig_tokens(node).into_iter().next().expect("string token");
+        let text = tok.text();
+        let inner = &text[1..text.len() - 1];
+        let start = usize::from(tok.text_range().start()) + 1;
+        let bytes = inner.as_bytes();
+        let mut parts = Vec::new();
+        let mut lit = String::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if i + 1 < bytes.len() => {
+                    lit.push_str(&unescape(&inner[i..i + 2]));
+                    i += 2;
+                }
+                b'$' if bytes.get(i + 1) == Some(&b'{') => {
+                    let open = i + 2;
+                    let mut depth = 1;
+                    let mut j = open;
+                    while j < bytes.len() && depth > 0 {
+                        match bytes[j] {
+                            b'{' => depth += 1,
+                            b'}' => depth -= 1,
+                            _ => {}
+                        }
+                        j += 1;
+                    }
+                    let src = &inner[open..j - 1];
+                    if !lit.is_empty() {
+                        parts.push(InterpPart::Text(std::mem::take(&mut lit)));
+                    }
+                    let base = self.base + start + open;
+                    let parsed = weft_syntax::parse_expression(src)
+                        .map_err(|e| Diagnostic::new(self.src, base + e.offset, e.message))?;
+                    let root = parsed.syntax();
+                    let expr_node = root.children().next().expect("interpolated expression");
+                    let saved = self.base;
+                    self.base = base;
+                    let e = self.expr(&expr_node, None, sc);
+                    self.base = saved;
+                    let e = e?;
+                    if !matches!(
+                        e.ty,
+                        Type::String
+                            | Type::Int
+                            | Type::Float
+                            | Type::Bool
+                            | Type::Duration
+                            | Type::Unknown
+                    ) {
+                        let ty = e.ty.clone();
+                        self.base = base;
+                        let r = self.err(&expr_node, format!("only text, numbers, booleans and durations can go inside `${{}}`; found `{ty}`"));
+                        self.base = saved;
+                        return r;
+                    }
+                    parts.push(InterpPart::Value(e));
+                    i = j;
+                }
+                _ => {
+                    let ch = inner[i..].chars().next().unwrap_or(' ');
+                    lit.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+        }
+        if !lit.is_empty() || parts.is_empty() {
+            parts.push(InterpPart::Text(lit));
+        }
+        Ok(self.mk(node, ExprKind::Interp(parts), Type::String))
     }
 
     fn record(&mut self, node: &SyntaxNode, expected: Option<&Type>, sc: &mut Scope) -> R<Expr> {
@@ -1554,6 +1958,27 @@ impl<'a> Checker<'a> {
                         return Ok(Pattern::Some(Box::new(p)));
                     }
                 }
+                if let Type::Result(t, e) = ty {
+                    let variant = match name.as_str() {
+                        "ok" => 0,
+                        "err" => 1,
+                        _ => {
+                            return self.err(
+                                node,
+                                format!("a `{ty}` matches `ok(_)` or `err(_)`, not `{name}`"),
+                            );
+                        }
+                    };
+                    if subs.len() != 1 {
+                        return self.err(node, format!("`{name}` holds one value"));
+                    }
+                    let inner = if variant == 0 { t } else { e };
+                    let p = self.pattern(&subs[0], inner, sc)?;
+                    return Ok(Pattern::Ctor {
+                        variant,
+                        fields: vec![p],
+                    });
+                }
                 let Type::Union(u, uname) = ty else {
                     return self.err(node, format!("the pattern `{name}` can't match a `{ty}`"));
                 };
@@ -1602,6 +2027,17 @@ impl<'a> Checker<'a> {
                     })
                 })
                 .map(|(_, var)| format!("`{}`", var.name))
+                .collect(),
+            Type::Result(..) => ["ok", "err"]
+                .iter()
+                .enumerate()
+                .filter(|(v, _)| {
+                    !unguarded().any(|a| {
+                        matches!(&a.pat, Pattern::Ctor { variant, fields }
+                            if variant == v && fields.iter().all(irrefutable))
+                    })
+                })
+                .map(|(_, n)| format!("`{n}(_)`"))
                 .collect(),
             Type::Bool => [true, false]
                 .iter()
@@ -1756,8 +2192,8 @@ impl<'a> Checker<'a> {
             .expect("test body");
         let mut sc = Scope::new(Ctx::Test, Some(ci));
         let mut steps = Vec::new();
-        // A test that renders or resolves commands uses queries and steps from later
-        // slices; it is recorded as skipped rather than checked against this slice's rules.
+        // A test that renders uses queries from a later slice; it is recorded as skipped
+        // rather than checked against this slice's rules.
         let words: Vec<String> = body
             .children()
             .filter_map(|s| sig_tokens(&s).first().map(|t| t.text().to_string()))
@@ -1767,11 +2203,6 @@ impl<'a> Checker<'a> {
             .any(|w| matches!(w.as_str(), "render" | "click" | "press"))
         {
             Some("render tests need the headless renderer (build order step 5)".to_string())
-        } else if words
-            .iter()
-            .any(|w| matches!(w.as_str(), "resolve" | "advance"))
-        {
-            Some("command tests need the runtime test host (build order step 3)".to_string())
         } else {
             None
         };
@@ -1878,6 +2309,40 @@ impl<'a> Checker<'a> {
                         hi,
                     });
                 }
+                "resolve" => {
+                    let cname = sig_tokens(&s)
+                        .get(1)
+                        .map(|t| t.text().to_string())
+                        .unwrap_or_default();
+                    let comp = &self.comps[ci];
+                    let Some((_, ty)) = comp.commands.iter().find(|(c, _)| c == &cname) else {
+                        return self.err(
+                            &s,
+                            format!("`{}` has no command named `{cname}`", comp.name),
+                        );
+                    };
+                    let ty = ty.clone().unwrap_or(Type::Unknown);
+                    let value = match exprs.first() {
+                        Some(v) => {
+                            let e = self.expr(v, Some(&ty), &mut sc)?;
+                            self.expect_type(v, &ty, &e.ty)?;
+                            Some(e)
+                        }
+                        None if ty == Type::Unit || ty == Type::Unknown => None,
+                        None => {
+                            return self.err(
+                                &s,
+                                format!("`{cname}` yields `{ty}`; resolve it `with` a value"),
+                            );
+                        }
+                    };
+                    steps.push(Step::Resolve { name: cname, value });
+                }
+                "advance" => {
+                    let e = self.expr(&exprs[0], Some(&Type::Duration), &mut sc)?;
+                    self.expect_type(&exprs[0], &Type::Duration, &e.ty)?;
+                    steps.push(Step::Advance(e));
+                }
                 _ => return self.err(&s, "expected a test step"),
             }
         }
@@ -1912,6 +2377,8 @@ fn builtin_type(name: &str) -> Option<Type> {
         "int" => Type::Int,
         "float" | "number" => Type::Float,
         "string" => Type::String,
+        "duration" => Type::Duration,
+        "HttpError" => http_error(),
         _ => return None,
     })
 }
@@ -1973,3 +2440,23 @@ fn unescape(s: &str) -> String {
     }
     out
 }
+
+/// The error an `http` command yields: `{ message: string, status: int }`.
+fn http_error() -> Type {
+    Type::record(vec![
+        ("message".to_string(), Type::String),
+        ("status".to_string(), Type::Int),
+    ])
+}
+
+/// Runtime modules whose functions build commands.
+const COMMAND_MODULES: &[&str] = &[
+    "time",
+    "http",
+    "random",
+    "storage",
+    "nav",
+    "ui",
+    "clipboard",
+    "socket",
+];

@@ -14,7 +14,13 @@ pub enum Type {
     Int,
     Float,
     String,
+    /// A span of time, in milliseconds at run time.
+    Duration,
     List(Box<Type>),
+    /// `Result<T, E>`: `ok(value)` or `err(error)`.
+    Result(Box<Type>, Box<Type>),
+    /// A described effect that yields a value of the inner type when the runtime runs it.
+    Cmd(Box<Type>),
     /// `T?`: `none` or a value. Nested optionals are not allowed.
     Optional(Box<Type>),
     /// Fields sorted by name.
@@ -34,6 +40,8 @@ impl Type {
             (Type::Optional(t), Type::Optional(u)) => t.accepts(u),
             (Type::Optional(t), u) => t.accepts(u),
             (Type::List(t), Type::List(u)) => t.accepts(u),
+            (Type::Cmd(t), Type::Cmd(u)) => t.accepts(u),
+            (Type::Result(t, e), Type::Result(u, f)) => t.accepts(u) && e.accepts(f),
             (Type::Record(a), Type::Record(b)) => {
                 a.len() == b.len()
                     && a.iter()
@@ -60,7 +68,10 @@ impl fmt::Display for Type {
             Type::Int => write!(f, "int"),
             Type::Float => write!(f, "float"),
             Type::String => write!(f, "string"),
+            Type::Duration => write!(f, "duration"),
             Type::List(t) => write!(f, "{t}[]"),
+            Type::Result(t, e) => write!(f, "Result<{t}, {e}>"),
+            Type::Cmd(t) => write!(f, "Cmd<{t}>"),
             Type::Optional(t) => write!(f, "{t}?"),
             Type::Record(fields) => {
                 write!(f, "{{ ")?;
@@ -127,6 +138,8 @@ pub struct Component {
     /// The union of this component's outgoing events, for tests to compare against.
     pub event_union: usize,
     pub actions: Vec<Action>,
+    /// Named commands (`do ... as name`) and the type each one yields.
+    pub commands: Vec<(String, Type)>,
 }
 
 impl Component {
@@ -193,6 +206,8 @@ pub enum Lit {
     Int(i64),
     Float(f64),
     Str(String),
+    /// Milliseconds.
+    Duration(i64),
     None,
 }
 
@@ -251,6 +266,70 @@ pub enum ExprKind {
     Match(Box<Expr>, Vec<Arm>),
     /// `let` bindings followed by a value.
     Block(Vec<(usize, Expr)>, Box<Expr>),
+    /// `ok(value)` (true) or `err(error)` (false).
+    ResultCtor(bool, Box<Expr>),
+    /// A built-in method or function.
+    Builtin(Builtin, Vec<Expr>),
+    /// A string with `${...}` parts: literal text and values to show.
+    Interp(Vec<InterpPart>),
+    /// A runtime command such as `time.after(250ms)` or `http.get<T>(url)`.
+    Effect(Effect, Vec<Expr>),
+    /// A command bound to a target message, a name and a policy:
+    /// `cmd -> msg(args) as name policy`.
+    BindCmd(Box<Expr>, Box<CmdBinding>),
+    /// The commands the last action started (tests only).
+    Commands,
+    /// The commands still running (tests only).
+    Pending,
+}
+
+#[derive(Debug, Clone)]
+pub enum InterpPart {
+    Text(String),
+    Value(Expr),
+}
+
+/// Built-in methods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builtin {
+    StrIsEmpty,
+    StrLength,
+    StrUrlEncode,
+    StrTrim,
+    ListIsEmpty,
+    ListLength,
+}
+
+/// A command constructor from a runtime module.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effect {
+    pub module: String,
+    pub op: String,
+    /// Type arguments, shown as written after resolution (`http.get<Hit[]>`).
+    pub type_args: Vec<String>,
+}
+
+/// What happens when the same command name is issued while one is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Policy {
+    /// Cancel the running one and start the new one.
+    #[default]
+    Latest,
+    /// Ignore the new one until the running one finishes.
+    First,
+    /// Start the new one after the running one finishes.
+    Queue,
+}
+
+#[derive(Debug, Clone)]
+pub struct CmdBinding {
+    /// The message to deliver when the command finishes: an action and the arguments
+    /// given in the binding.
+    pub target: Option<(usize, Vec<Expr>)>,
+    /// Whether the command's result is passed as the target's last argument.
+    pub pass_result: bool,
+    pub name: Option<String>,
+    pub policy: Policy,
 }
 
 #[derive(Debug, Clone)]
@@ -284,6 +363,10 @@ pub enum Stmt {
     },
     Let(usize, Expr),
     Emit(usize, Vec<Expr>),
+    /// `do cmd`: start a command after the action commits.
+    Do(Expr),
+    /// `cancel name`.
+    Cancel(String),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     Expr(Expr),
 }
@@ -324,4 +407,11 @@ pub enum Step {
         lo: Expr,
         hi: Expr,
     },
+    /// `resolve name [with value]`: finish a running command.
+    Resolve {
+        name: String,
+        value: Option<Expr>,
+    },
+    /// `advance duration`: move the virtual clock forward, firing timers.
+    Advance(Expr),
 }

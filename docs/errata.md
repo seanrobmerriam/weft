@@ -64,3 +64,31 @@ standard is updated.
 19. **Event payloads in templates.** `event` in an `on:` message is untyped until the
     element registry defines each element's events (build order step 5), so arguments
     built from it aren't checked yet.
+
+## Slice 3: the runtime and effect tests
+
+20. **`Hit` and `hit()`.** The AccountSearch example and its test use the type `Hit` and the
+    function `hit` without defining them. The engine's copy of the example defines
+    `type Hit = { name: string }` and `fn hit(name: string): Hit`.
+21. **`HttpError`.** The standard uses `e.message` but doesn't define the type. The engine
+    defines `HttpError` as the record `{ message: string, status: int }`.
+22. **Where a command's result goes.** `do time.after(250ms) -> settled(q)` names a
+    complete message, but `do http.get<T>(url) -> found` names one that needs the
+    result. The rule the engine uses: a command that yields nothing (`time.after`) targets
+    a complete message; any other command's result is passed as the target's last
+    argument, after any arguments the binding gives.
+23. **`commands` and `pending`.** `commands` lists every command the last action started,
+    in order, including one a `first` policy then ignored. `pending` lists the commands
+    still running, in the order they started; one waiting behind a `queue` policy isn't
+    running yet, so it isn't listed.
+24. **When two commands are equal.** Commands compare equal when the effect, its
+    arguments, the target message and its arguments, the name and the policy all match.
+    Type arguments compare by their resolved type, so `Hit[]` matches its alias.
+25. **What `${...}` can show.** The standard has no implicit conversions, but string
+    interpolation has to show values. The engine allows strings, numbers, booleans and
+    durations inside `${...}` and rejects records, lists and unions.
+26. **Duration literals.** The units are `ms`, `s`, `m` and `h`, with whole numbers:
+    `250ms`, `1s`, `5m`.
+27. **A trapped action in a test.** The standard delivers `@error` to the component.
+    Lifecycle handlers aren't supported yet, so a trap fails the test, naming the action
+    and the trap, and the state is rolled back.

@@ -131,8 +131,8 @@ fn records_and_optionals() {
 
 #[test]
 fn later_features_are_reported_not_misread() {
-    let src = counter(TEMPLATE, "increment => do http.get<int>(\"/x\") -> setTo");
-    assert_error(&src, "a command is not supported yet");
+    let src = counter(TEMPLATE, "increment => do random.uuid() -> setTo");
+    assert_error(&src, "the command `random.uuid` is not supported yet");
     let src = module("<component name=\"C\">\n<derived> d: int = 1 </derived>\n</component>");
     assert_error(&src, "`<derived>` is not supported yet");
 }
@@ -155,4 +155,68 @@ fn test_steps_are_type_checked() {
         "<tests for=\"Counter\">\n test \"t\" {\n  send reset\n }\n</tests>\n</weft>",
     );
     assert_error(&src, "`reset` is not a message of `Counter`");
+}
+
+fn search(actions: &str) -> String {
+    module(&format!(
+        "<script>\n type Hit = {{ name: string }}\n</script>\n<component name=\"S\">\n<state> q: string = \"\"\nn: int = 0 </state>\n<actions>\n{actions}\n</actions>\n</component>"
+    ))
+}
+
+#[test]
+fn commands_send_their_result_to_a_matching_message() {
+    let ok = search(
+        "go => do http.get<Hit[]>(`/a?q=${q.urlEncode()}`) -> got as fetch\ngot(r: Result<Hit[], HttpError>) => n = match r {\n ok(hs) => hs.length(),\n err(e) => e.status,\n}\nwait => do time.after(250ms) -> tick(1) as timer first\ntick(k: int) => n += k\nstop => { cancel fetch; cancel timer }",
+    );
+    let m = check(&ok).unwrap();
+    let names: Vec<_> = m.components[0]
+        .commands
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .collect();
+    assert_eq!(names, ["fetch", "timer"]);
+    assert_eq!(m.components[0].commands[1].1, Type::Unit);
+}
+
+#[test]
+fn a_result_needs_somewhere_to_go() {
+    assert_error(
+        &search("go => do http.get<Hit[]>(\"/a\")"),
+        "send the result to a message with `-> message`",
+    );
+    assert_error(
+        &search("go => do http.get<Hit[]>(\"/a\") -> tick\ntick(k: int) => n += k"),
+        "`tick` receives `int` last, but this command yields `Result<",
+    );
+    assert_error(
+        &search("go => do time.after(\"soon\")"),
+        "expected `duration`, found `string`",
+    );
+}
+
+#[test]
+fn cancel_names_a_command() {
+    assert_error(
+        &search("go => cancel lookup"),
+        "no command is named `lookup`",
+    );
+}
+
+#[test]
+fn interpolation_and_methods_are_typed() {
+    assert_error(
+        &search("go => q = `n is ${[1]}`"),
+        "only text, numbers, booleans and durations can go inside",
+    );
+    assert_error(
+        &search("go => n = q.size()"),
+        "the method `size` on `string` is not supported yet",
+    );
+    check(&search("go => q = `${n} items, ${q.trim()}`")).unwrap();
+}
+
+#[test]
+fn results_must_match_both_cases() {
+    let src = search("got(r: Result<int, string>) => n = match r {\n ok(v) => v,\n}");
+    assert_error(&src, "missing `err(_)`");
 }

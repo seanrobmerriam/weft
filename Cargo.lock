@@ -236,6 +236,10 @@ version = "0.1.0"
 [[package]]
 name = "weft-runtime"
 version = "0.1.0"
+dependencies = [
+ "weft-script",
+ "weft-types",
+]
 
 [[package]]
 name = "weft-script"
@@ -264,6 +268,7 @@ dependencies = [
 name = "weft-test"
 version = "0.1.0"
 dependencies = [
+ "weft-runtime",
  "weft-script",
  "weft-types",
 ]

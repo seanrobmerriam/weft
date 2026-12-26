@@ -155,3 +155,40 @@ fn records_spread_and_optionals_match() {
         ])
     );
 }
+
+#[test]
+fn commands_are_data_recorded_in_order_with_cancels() {
+    use weft_script::CmdOp;
+    let src = "<weft version=\"1\">\n<component name=\"S\">\n<state> q: string = \"a b\" </state>\n<actions>\n go => { cancel wait; do time.after(250ms) -> done(q) as wait first }\n done(s: string) => q = `${s}!${q.urlEncode()}`\n</actions>\n</component>\n</weft>\n";
+    let module = check(src).unwrap_or_else(|e| panic!("{e}"));
+    let program = compile(&module);
+    let mut m = Machine::new(&program);
+    let state = Value::record(vec![Value::Str("a b".into())]);
+    let commit = m
+        .run_action(0, 0, &state, &Value::record(vec![]), vec![])
+        .unwrap();
+    assert_eq!(commit.cmd_ops.len(), 2);
+    assert_eq!(commit.cmd_ops[0], CmdOp::Cancel("wait".into()));
+    let CmdOp::Start(cmd) = &commit.cmd_ops[1] else {
+        panic!()
+    };
+    assert_eq!(cmd.args, vec![Value::Duration(250)]);
+    assert_eq!(
+        cmd.target.as_ref().unwrap().args,
+        vec![Value::Str("a b".into())]
+    );
+    assert_eq!(cmd.name.as_deref(), Some("wait"));
+    let commit = Machine::new(&program)
+        .run_action(
+            0,
+            1,
+            &state,
+            &Value::record(vec![]),
+            vec![Value::Str("x".into())],
+        )
+        .unwrap();
+    assert_eq!(
+        commit.state,
+        Value::record(vec![Value::Str("x!a%20b".into())])
+    );
+}
