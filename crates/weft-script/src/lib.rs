@@ -9,6 +9,9 @@ mod compile;
 mod value;
 mod vm;
 
-pub use compile::{Chunk, CompiledComponent, Op, Program, compile, compile_expr, compile_stmts};
-pub use value::Value;
-pub use vm::{Commit, DEFAULT_FUEL, Env, Machine, Trap};
+pub use compile::{
+    BindSpec, Chunk, CompiledComponent, EffectSpec, Op, Program, compile, compile_expr,
+    compile_stmts,
+};
+pub use value::{CmdValue, MsgValue, Value, show_duration};
+pub use vm::{CmdOp, Commit, DEFAULT_FUEL, Env, Machine, Trap};

@@ -4,8 +4,10 @@
 use std::fmt;
 use std::rc::Rc;
 
+use weft_types::hir::Builtin;
+
 use crate::compile::{Chunk, Op, Program};
-use crate::value::Value;
+use crate::value::{CmdValue, MsgValue, Value, show_duration};
 
 /// The default instruction budget for one action.
 pub const DEFAULT_FUEL: u64 = 1_000_000;
@@ -41,6 +43,19 @@ pub struct Env {
     pub props: Value,
     /// Events emitted so far (by an action), or the last action's events (in a test).
     pub events: Vec<Value>,
+    /// The commands the last action started (tests only).
+    pub commands: Vec<Value>,
+    /// The commands still running (tests only).
+    pub pending: Vec<Value>,
+    /// Commands started and cancelled so far by the running action, in order.
+    pub cmd_ops: Vec<CmdOp>,
+}
+
+/// What an action asked the runtime to do with commands, in the order it asked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CmdOp {
+    Start(Rc<CmdValue>),
+    Cancel(Rc<str>),
 }
 
 impl Env {
@@ -49,6 +64,9 @@ impl Env {
             state,
             props,
             events: Vec::new(),
+            commands: Vec::new(),
+            pending: Vec::new(),
+            cmd_ops: Vec::new(),
         }
     }
 }
@@ -59,13 +77,36 @@ impl Env {
 pub struct Commit {
     pub state: Value,
     pub events: Vec<Value>,
+    /// Commands to start and cancel, in the order the action issued them.
+    pub cmd_ops: Vec<CmdOp>,
 }
 
 /// Runs compiled code against a program's functions.
 pub struct Machine<'p> {
     program: &'p Program,
     fuel: u64,
-    depth: usize,
+}
+
+/// One function activation. Calls push a frame instead of recursing in Rust, so deep
+/// Weft recursion can't overflow the host's stack.
+struct Frame<'c> {
+    chunk: &'c Chunk,
+    pc: usize,
+    locals: Vec<Value>,
+    /// Where this frame's part of the value stack begins.
+    base: usize,
+}
+
+impl<'c> Frame<'c> {
+    fn new(chunk: &'c Chunk, mut args: Vec<Value>, base: usize) -> Self {
+        args.resize(chunk.locals.max(args.len()), Value::Unit);
+        Frame {
+            chunk,
+            pc: 0,
+            locals: args,
+            base,
+        }
+    }
 }
 
 impl<'p> Machine<'p> {
@@ -73,7 +114,6 @@ impl<'p> Machine<'p> {
         Machine {
             program,
             fuel: DEFAULT_FUEL,
-            depth: 0,
         }
     }
 
@@ -99,32 +139,47 @@ impl<'p> Machine<'p> {
         Ok(Commit {
             state: env.state,
             events: env.events,
+            cmd_ops: env.cmd_ops,
         })
     }
 
     /// Evaluates a chunk with the given leading locals and returns its value.
-    pub fn run(&mut self, chunk: &Chunk, env: &mut Env, args: Vec<Value>) -> Result<Value, Trap> {
-        self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            self.depth -= 1;
-            return Err(Trap::StackOverflow);
-        }
-        let result = self.exec(chunk, env, args);
-        self.depth -= 1;
-        result
-    }
-
-    fn exec(&mut self, chunk: &Chunk, env: &mut Env, args: Vec<Value>) -> Result<Value, Trap> {
-        let mut locals = args;
-        locals.resize(chunk.locals.max(locals.len()), Value::Unit);
+    pub fn run<'c>(
+        &mut self,
+        chunk: &'c Chunk,
+        env: &mut Env,
+        args: Vec<Value>,
+    ) -> Result<Value, Trap>
+    where
+        'p: 'c,
+    {
+        let mut frames = vec![Frame::new(chunk, args, 0)];
         let mut stack: Vec<Value> = Vec::new();
-        let mut pc = 0usize;
-        while let Some(op) = chunk.code.get(pc) {
+        loop {
+            let frame = frames.last_mut().expect("a frame is running");
+            let chunk = frame.chunk;
+            let Some(op) = chunk.code.get(frame.pc) else {
+                // Return from this frame.
+                let base = frame.base;
+                let value = if stack.len() > base {
+                    stack.pop().unwrap_or(Value::Unit)
+                } else {
+                    Value::Unit
+                };
+                stack.truncate(base);
+                frames.pop();
+                if frames.is_empty() {
+                    return Ok(value);
+                }
+                stack.push(value);
+                continue;
+            };
             if self.fuel == 0 {
                 return Err(Trap::OutOfFuel);
             }
             self.fuel -= 1;
-            pc += 1;
+            frame.pc += 1;
+            let locals = &mut frame.locals;
             match op {
                 Op::Const(i) => stack.push(chunk.consts[*i as usize].clone()),
                 Op::LoadLocal(i) => stack.push(locals[*i as usize].clone()),
@@ -190,6 +245,7 @@ impl<'p> Machine<'p> {
                         (Value::Int(a), Value::Int(b)) => a.partial_cmp(b),
                         (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
                         (Value::Str(a), Value::Str(b)) => a.partial_cmp(b),
+                        (Value::Duration(a), Value::Duration(b)) => a.partial_cmp(b),
                         _ => None,
                     };
                     let result = ord.is_some_and(|o| match op {
@@ -207,15 +263,15 @@ impl<'p> Machine<'p> {
                 Op::Pop => {
                     stack.pop();
                 }
-                Op::Jump(t) => pc = *t as usize,
+                Op::Jump(t) => frame.pc = *t as usize,
                 Op::JumpIfFalse(t) => {
                     if !matches!(pop(&mut stack), Value::Bool(true)) {
-                        pc = *t as usize;
+                        frame.pc = *t as usize;
                     }
                 }
                 Op::JumpIfTrue(t) => {
                     if matches!(pop(&mut stack), Value::Bool(true)) {
-                        pc = *t as usize;
+                        frame.pc = *t as usize;
                     }
                 }
                 Op::MakeList(n) => {
@@ -246,18 +302,77 @@ impl<'p> Machine<'p> {
                 }
                 Op::Call { func, argc } => {
                     let args = take(&mut stack, *argc);
+                    if frames.len() >= MAX_DEPTH {
+                        return Err(Trap::StackOverflow);
+                    }
                     let callee = &self.program.fns[*func as usize];
-                    let v = self.run(callee, env, args)?;
-                    stack.push(v);
+                    frames.push(Frame::new(callee, args, stack.len()));
                 }
                 Op::Emit { event, argc } => {
                     let args = take(&mut stack, *argc);
                     env.events.push(Value::Ctor(*event, Rc::new(args)));
                 }
                 Op::NoMatch => return Err(Trap::NoMatch),
+                Op::MakeEffect(i) => {
+                    let spec = &chunk.effects[*i as usize];
+                    let args = take(&mut stack, spec.argc);
+                    stack.push(Value::Cmd(Rc::new(CmdValue {
+                        module: spec.module.clone(),
+                        op: spec.op.clone(),
+                        type_args: spec.type_args.clone(),
+                        args,
+                        target: None,
+                        pass_result: false,
+                        name: None,
+                        policy: Default::default(),
+                    })));
+                }
+                Op::BindCmd(i) => {
+                    let spec = &chunk.binds[*i as usize];
+                    let target = spec.target.map(|(action, argc)| MsgValue {
+                        action,
+                        args: take(&mut stack, argc),
+                    });
+                    let Value::Cmd(cmd) = pop(&mut stack) else {
+                        unreachable!("the checker only binds commands")
+                    };
+                    let mut cmd = (*cmd).clone();
+                    if target.is_some() {
+                        cmd.target = target;
+                        cmd.pass_result = spec.pass_result;
+                    }
+                    if spec.name.is_some() {
+                        cmd.name = spec.name.clone();
+                        cmd.policy = spec.policy;
+                    }
+                    stack.push(Value::Cmd(Rc::new(cmd)));
+                }
+                Op::Do => {
+                    if let Value::Cmd(cmd) = pop(&mut stack) {
+                        env.cmd_ops.push(CmdOp::Start(cmd));
+                    }
+                }
+                Op::Cancel(i) => {
+                    if let Value::Str(name) = &chunk.consts[*i as usize] {
+                        env.cmd_ops.push(CmdOp::Cancel(name.clone()));
+                    }
+                }
+                Op::Builtin(b) => {
+                    let v = pop(&mut stack);
+                    stack.push(builtin(*b, v));
+                }
+                Op::Show => {
+                    let v = pop(&mut stack);
+                    stack.push(match v {
+                        Value::Str(s) => Value::Str(s),
+                        Value::Duration(ms) => Value::Str(show_duration(ms).into()),
+                        other => Value::Str(other.to_string().into()),
+                    });
+                }
+                Op::LoadCommands => stack.push(Value::list(env.commands.clone())),
+                Op::LoadPending => stack.push(Value::list(env.pending.clone())),
             }
         }
-        Ok(stack.pop().unwrap_or(Value::Unit))
     }
 }
 
@@ -297,4 +412,29 @@ fn arith(op: &Op, l: Value, r: Value) -> Result<Value, Trap> {
         (Value::Str(a), Value::Str(b)) => Value::Str(format!("{a}{b}").into()),
         (l, _) => l,
     })
+}
+
+fn builtin(b: Builtin, v: Value) -> Value {
+    match (b, v) {
+        (Builtin::StrIsEmpty, Value::Str(s)) => Value::Bool(s.is_empty()),
+        (Builtin::StrLength, Value::Str(s)) => Value::Int(s.chars().count() as i64),
+        (Builtin::StrTrim, Value::Str(s)) => Value::Str(s.trim().into()),
+        (Builtin::StrUrlEncode, Value::Str(s)) => Value::Str(url_encode(&s).into()),
+        (Builtin::ListIsEmpty, Value::List(l)) => Value::Bool(l.is_empty()),
+        (Builtin::ListLength, Value::List(l)) => Value::Int(l.len() as i64),
+        (_, other) => other,
+    }
+}
+
+/// Percent-encodes everything but the unreserved characters of RFC 3986.
+fn url_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }

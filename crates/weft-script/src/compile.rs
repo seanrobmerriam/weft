@@ -2,6 +2,8 @@
 
 use weft_types::hir::*;
 
+use std::rc::Rc;
+
 use crate::value::Value;
 
 /// One bytecode instruction for the stack machine.
@@ -61,6 +63,40 @@ pub enum Op {
     },
     /// No match arm applied (the checker rules this out for unions).
     NoMatch,
+    /// Pops arguments and pushes a command (an index into [`Chunk::effects`]).
+    MakeEffect(u32),
+    /// Pops target arguments and a command, and pushes the command bound to a target,
+    /// a name and a policy (an index into [`Chunk::binds`]).
+    BindCmd(u32),
+    /// Pops a command and records it to start after the action commits.
+    Do,
+    /// Records that the named command (a string constant) is cancelled.
+    Cancel(u32),
+    /// Pops the receiver and pushes a built-in method's result.
+    Builtin(Builtin),
+    /// Pops a value and pushes it as text, for string interpolation.
+    Show,
+    LoadCommands,
+    LoadPending,
+}
+
+/// A command constructor and how many arguments it takes from the stack.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectSpec {
+    pub module: Rc<str>,
+    pub op: Rc<str>,
+    pub type_args: Vec<Rc<str>>,
+    pub argc: u32,
+}
+
+/// How a command is bound to its target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BindSpec {
+    /// The target action and how many arguments the binding gives it.
+    pub target: Option<(u32, u32)>,
+    pub pass_result: bool,
+    pub name: Option<Rc<str>>,
+    pub policy: Policy,
 }
 
 /// Compiled code for one function body, action, initializer or test expression.
@@ -69,6 +105,8 @@ pub struct Chunk {
     pub code: Vec<Op>,
     pub consts: Vec<Value>,
     pub paths: Vec<Vec<u32>>,
+    pub effects: Vec<EffectSpec>,
+    pub binds: Vec<BindSpec>,
     /// Local slots, including the compiler's temporaries.
     pub locals: usize,
 }
@@ -236,6 +274,15 @@ impl Compiler {
                 self.expr(e);
                 self.emit(Op::Pop);
             }
+            Stmt::Do(e) => {
+                self.expr(e);
+                self.emit(Op::Do);
+            }
+            Stmt::Cancel(name) => {
+                let i = self.chunk.consts.len() as u32;
+                self.chunk.consts.push(Value::Str(name.as_str().into()));
+                self.emit(Op::Cancel(i));
+            }
         }
     }
 
@@ -365,6 +412,69 @@ impl Compiler {
                 }
                 self.expr(value);
             }
+            ExprKind::ResultCtor(ok, v) => {
+                self.expr(v);
+                self.emit(Op::MakeCtor {
+                    variant: if *ok { 0 } else { 1 },
+                    len: 1,
+                });
+            }
+            ExprKind::Builtin(b, args) => {
+                for a in args {
+                    self.expr(a);
+                }
+                self.emit(Op::Builtin(*b));
+            }
+            ExprKind::Interp(parts) => {
+                self.constant(Value::Str("".into()));
+                for p in parts {
+                    match p {
+                        InterpPart::Text(t) => self.constant(Value::Str(t.as_str().into())),
+                        InterpPart::Value(v) => {
+                            self.expr(v);
+                            self.emit(Op::Show);
+                        }
+                    }
+                    self.emit(Op::Add);
+                }
+            }
+            ExprKind::Effect(effect, args) => {
+                for a in args {
+                    self.expr(a);
+                }
+                let i = self.chunk.effects.len() as u32;
+                self.chunk.effects.push(EffectSpec {
+                    module: effect.module.as_str().into(),
+                    op: effect.op.as_str().into(),
+                    type_args: effect.type_args.iter().map(|t| t.as_str().into()).collect(),
+                    argc: args.len() as u32,
+                });
+                self.emit(Op::MakeEffect(i));
+            }
+            ExprKind::BindCmd(cmd, binding) => {
+                self.expr(cmd);
+                let mut target = None;
+                if let Some((action, args)) = &binding.target {
+                    for a in args {
+                        self.expr(a);
+                    }
+                    target = Some((*action as u32, args.len() as u32));
+                }
+                let i = self.chunk.binds.len() as u32;
+                self.chunk.binds.push(BindSpec {
+                    target,
+                    pass_result: binding.pass_result,
+                    name: binding.name.as_deref().map(Rc::from),
+                    policy: binding.policy,
+                });
+                self.emit(Op::BindCmd(i));
+            }
+            ExprKind::Commands => {
+                self.emit(Op::LoadCommands);
+            }
+            ExprKind::Pending => {
+                self.emit(Op::LoadPending);
+            }
         }
     }
 
@@ -446,6 +556,7 @@ fn lit_value(l: &Lit) -> Value {
         Lit::Int(i) => Value::Int(*i),
         Lit::Float(f) => Value::Float(*f),
         Lit::Str(s) => Value::Str(s.as_str().into()),
+        Lit::Duration(ms) => Value::Duration(*ms),
         Lit::None => Value::None,
     }
 }
