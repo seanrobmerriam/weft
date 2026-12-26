@@ -117,6 +117,79 @@ pub struct CompiledComponent {
     pub prop_defaults: Vec<Option<Chunk>>,
     pub state_inits: Vec<Chunk>,
     pub actions: Vec<Chunk>,
+    /// The compiled template.
+    pub view: Vec<CView>,
+}
+
+/// A compiled template node.
+#[derive(Debug, Clone)]
+pub enum CView {
+    Element {
+        tag: String,
+        attrs: Vec<(String, CAttr)>,
+        children: Vec<CView>,
+    },
+    Text(String),
+    /// Evaluates to a string.
+    Value(Chunk),
+    If {
+        arms: Vec<(Chunk, Vec<CView>)>,
+        otherwise: Vec<CView>,
+    },
+    /// A template feature a later slice renders.
+    Later(String),
+}
+
+/// A compiled template attribute.
+#[derive(Debug, Clone)]
+pub enum CAttr {
+    Bare,
+    Text(String),
+    Expr(Chunk),
+    /// An `on:` handler: the action index and argument code, which reads `event` from
+    /// local slot 0.
+    Handler {
+        action: usize,
+        args: Vec<Chunk>,
+    },
+}
+
+fn compile_view(nodes: &[ViewNode]) -> Vec<CView> {
+    nodes
+        .iter()
+        .map(|n| match n {
+            ViewNode::Element(e) => CView::Element {
+                tag: e.tag.clone(),
+                attrs: e
+                    .attrs
+                    .iter()
+                    .map(|a| {
+                        let v = match &a.value {
+                            ViewAttrValue::Bare => CAttr::Bare,
+                            ViewAttrValue::Text(t) => CAttr::Text(t.clone()),
+                            ViewAttrValue::Expr(x) => CAttr::Expr(compile_expr(x, 0)),
+                            ViewAttrValue::Handler { action, args } => CAttr::Handler {
+                                action: *action,
+                                args: args.iter().map(|x| compile_expr(x, 1)).collect(),
+                            },
+                        };
+                        (a.name.clone(), v)
+                    })
+                    .collect(),
+                children: compile_view(&e.children),
+            },
+            ViewNode::Text(t) => CView::Text(t.clone()),
+            ViewNode::Value(x) => CView::Value(compile_expr(x, 0)),
+            ViewNode::If { arms, otherwise } => CView::If {
+                arms: arms
+                    .iter()
+                    .map(|(t, body)| (compile_expr(t, 0), compile_view(body)))
+                    .collect(),
+                otherwise: compile_view(otherwise),
+            },
+            ViewNode::Later { what, .. } => CView::Later(what.clone()),
+        })
+        .collect()
 }
 
 /// A compiled module.
@@ -149,6 +222,7 @@ pub fn compile(module: &Module) -> Program {
                     .iter()
                     .map(|a| compile_stmts(&a.body, a.locals))
                     .collect(),
+                view: compile_view(&c.template),
             })
             .collect(),
     }

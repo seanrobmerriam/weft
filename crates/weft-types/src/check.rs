@@ -175,6 +175,13 @@ fn trimmed_text(node: &SyntaxNode) -> String {
     node.text().to_string().trim().to_string()
 }
 
+/// A piece of template content while it is being checked.
+enum Part {
+    Node(ViewNode),
+    Elif(Expr),
+    Else,
+}
+
 const LATER_RUNTIME: &str = "arrives with the runtime (build order step 3)";
 
 impl<'a> Checker<'a> {
@@ -679,9 +686,10 @@ impl<'a> Checker<'a> {
             }
         }
         // Template.
-        if let Some(t) = find("template") {
-            self.template(&t, ci)?;
-        }
+        let template = match find("template") {
+            Some(t) => self.template(&t, ci)?,
+            None => Vec::new(),
+        };
         let info = &self.comps[ci];
         self.module.components.push(Component {
             name: info.name.clone(),
@@ -695,36 +703,146 @@ impl<'a> Checker<'a> {
                 .iter()
                 .map(|(n, t)| (n.clone(), t.clone().unwrap_or(Type::Unknown)))
                 .collect(),
+            template,
         });
         Ok(())
     }
 
     // ----- Templates -----
 
-    fn template(&mut self, el: &SyntaxNode, ci: usize) -> R {
-        for child in el.children() {
-            match child.kind() {
-                INTERP => {
-                    let mut sc = Scope::new(Ctx::Template, Some(ci));
-                    self.interp(&child, &mut sc)?;
-                }
-                ELEMENT => {
-                    // Bindings introduced by control elements are checked with the renderer.
-                    if matches!(
-                        tag(&child).as_str(),
-                        "each" | "match" | "case" | "fill" | "slot"
-                    ) {
-                        continue;
-                    }
-                    for a in child.children().filter(|n| n.kind() == ATTR) {
-                        self.template_attr(&a, ci)?;
-                    }
-                    self.template(&child, ci)?;
-                }
-                _ => {}
+    /// Checks a template element's content and returns it as view nodes.
+    fn template(&mut self, el: &SyntaxNode, ci: usize) -> R<Vec<ViewNode>> {
+        let mut out = Vec::new();
+        for part in self.content(el, ci, false)? {
+            if let Part::Node(n) = part {
+                out.push(n);
             }
         }
-        Ok(())
+        Ok(out)
+    }
+
+    /// An element's content in order. Inside an `<if>`, `<elif>` and `<else>` come back
+    /// as split points.
+    fn content(&mut self, el: &SyntaxNode, ci: usize, in_if: bool) -> R<Vec<Part>> {
+        let mut out = Vec::new();
+        let mut text = String::new();
+        for child in el.children_with_tokens() {
+            match child {
+                SyntaxElement::Token(t) => {
+                    if matches!(t.kind(), TEXT | WHITESPACE) {
+                        text.push_str(t.text());
+                    }
+                }
+                SyntaxElement::Node(n) => {
+                    if !matches!(n.kind(), INTERP | ELEMENT) {
+                        continue;
+                    }
+                    if !text.is_empty() {
+                        out.push(Part::Node(ViewNode::Text(std::mem::take(&mut text))));
+                    }
+                    if n.kind() == INTERP {
+                        let mut sc = Scope::new(Ctx::Template, Some(ci));
+                        let e = self.interp(&n, &mut sc)?;
+                        out.push(Part::Node(ViewNode::Value(self.shown(&n, e))));
+                        continue;
+                    }
+                    match tag(&n).as_str() {
+                        "elif" if in_if => out.push(Part::Elif(self.if_test(&n, ci)?)),
+                        "else" if in_if => out.push(Part::Else),
+                        _ => out.push(Part::Node(self.view_element(&n, ci)?)),
+                    }
+                }
+            }
+        }
+        if !text.is_empty() {
+            out.push(Part::Node(ViewNode::Text(text)));
+        }
+        Ok(out)
+    }
+
+    /// An expression shown as text: a string as it is, anything else through `show`.
+    fn shown(&self, node: &SyntaxNode, e: Expr) -> Expr {
+        if e.ty == Type::String {
+            return e;
+        }
+        self.mk(
+            node,
+            ExprKind::Interp(vec![InterpPart::Value(e)]),
+            Type::String,
+        )
+    }
+
+    fn view_element(&mut self, el: &SyntaxNode, ci: usize) -> R<ViewNode> {
+        let name = tag(el);
+        let later = matches!(name.as_str(), "each" | "match" | "case" | "fill" | "slot")
+            || name.starts_with(|c: char| c.is_ascii_uppercase());
+        if later {
+            // Bindings introduced by control elements are checked with the renderer.
+            return Ok(ViewNode::Later {
+                what: name,
+                span: self.span(el),
+            });
+        }
+        if name == "if" {
+            return self.view_if(el, ci);
+        }
+        if matches!(name.as_str(), "elif" | "else") {
+            return self.err(el, format!("`<{name}>` belongs inside an `<if>`"));
+        }
+        let mut attrs = Vec::new();
+        for a in el.children().filter(|n| n.kind() == ATTR) {
+            attrs.push(self.template_attr(&a, ci)?);
+        }
+        Ok(ViewNode::Element(ViewElement {
+            tag: name,
+            attrs,
+            children: self.template(el, ci)?,
+            span: self.span(el),
+        }))
+    }
+
+    fn view_if(&mut self, el: &SyntaxNode, ci: usize) -> R<ViewNode> {
+        let mut arms = vec![(self.if_test(el, ci)?, Vec::new())];
+        let mut otherwise: Option<Vec<ViewNode>> = None;
+        for part in self.content(el, ci, true)? {
+            match part {
+                Part::Elif(_) | Part::Else if otherwise.is_some() => {
+                    return self.err(el, "`<else />` must be the last branch of an `<if>`");
+                }
+                Part::Elif(test) => arms.push((test, Vec::new())),
+                Part::Else => otherwise = Some(Vec::new()),
+                Part::Node(n) => match &mut otherwise {
+                    Some(o) => o.push(n),
+                    None => arms.last_mut().expect("an arm").1.push(n),
+                },
+            }
+        }
+        Ok(ViewNode::If {
+            arms,
+            otherwise: otherwise.unwrap_or_default(),
+        })
+    }
+
+    /// The `test={...}` of an `<if>` or `<elif>`, which must be a `bool`.
+    fn if_test(&mut self, el: &SyntaxNode, ci: usize) -> R<Expr> {
+        let Some(attr) = el
+            .children()
+            .filter(|n| n.kind() == ATTR)
+            .find(|a| sig_tokens(a).first().map(|t| t.text()) == Some("test"))
+        else {
+            return self.err(el, format!("`<{}>` needs `test={{...}}`", tag(el)));
+        };
+        let Some(interp) = attr.children().find(|n| n.kind() == INTERP) else {
+            return self.err(
+                &attr,
+                "`test` takes a braced expression, like `test={ready}`",
+            );
+        };
+        let inner = interp.children().next().expect("interpolated expression");
+        let mut sc = Scope::new(Ctx::Template, Some(ci));
+        let e = self.expr(&inner, Some(&Type::Bool), &mut sc)?;
+        self.expect_type(&inner, &Type::Bool, &e.ty)?;
+        Ok(e)
     }
 
     fn interp(&mut self, interp: &SyntaxNode, sc: &mut Scope) -> R<Expr> {
@@ -732,19 +850,26 @@ impl<'a> Checker<'a> {
         self.expr(&inner, None, sc)
     }
 
-    fn template_attr(&mut self, attr: &SyntaxNode, ci: usize) -> R {
+    fn template_attr(&mut self, attr: &SyntaxNode, ci: usize) -> R<ViewAttr> {
         let toks = sig_tokens(attr);
         let name = toks
             .first()
             .map(|t| t.text().to_string())
             .unwrap_or_default();
-        if let Some(interp) = attr.children().find(|n| n.kind() == INTERP) {
+        let value = if let Some(interp) = attr.children().find(|n| n.kind() == INTERP) {
             let mut sc = Scope::new(Ctx::Template, Some(ci));
-            self.interp(&interp, &mut sc)?;
-        }
-        if name.starts_with("on:") {
-            if let Some(tok) = toks.iter().find(|t| t.kind() == STRING) {
-                let text = unquote(tok.text());
+            let e = if name.starts_with("class:") {
+                let inner = interp.children().next().expect("interpolated expression");
+                let e = self.expr(&inner, Some(&Type::Bool), &mut sc)?;
+                self.expect_type(&inner, &Type::Bool, &e.ty)?;
+                e
+            } else {
+                self.interp(&interp, &mut sc)?
+            };
+            ViewAttrValue::Expr(e)
+        } else if let Some(tok) = toks.iter().find(|t| t.kind() == STRING) {
+            let text = unquote(tok.text());
+            if name.starts_with("on:") {
                 let base = usize::from(tok.text_range().start()) + 1;
                 let parsed = weft_syntax::parse_expression(&text)
                     .map_err(|e| Diagnostic::new(self.src, base + e.offset, e.message))?;
@@ -756,10 +881,15 @@ impl<'a> Checker<'a> {
                 sc.bind("event", Type::Unknown);
                 let result = self.message(&msg, ci, &mut sc);
                 self.base = saved;
-                result?;
+                let (action, args) = result?;
+                ViewAttrValue::Handler { action, args }
+            } else {
+                ViewAttrValue::Text(text)
             }
-        }
-        Ok(())
+        } else {
+            ViewAttrValue::Bare
+        };
+        Ok(ViewAttr { name, value })
     }
 
     /// A message expression: an action name, optionally applied to arguments.

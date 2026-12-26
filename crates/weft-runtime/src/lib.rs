@@ -11,11 +11,15 @@
 //! `latest` cancels the running one, `first` ignores the new one, and `queue` starts it
 //! after the running one finishes. A cancelled command's late result is dropped.
 
+mod view;
+
 use std::collections::VecDeque;
 use std::rc::Rc;
 
 use weft_script::{CmdOp, CmdValue, Env, Machine, Program, Trap, Value};
 use weft_types::hir::Policy;
+
+pub use view::{Attr, View, ViewError};
 
 /// Identifies a component instance.
 pub type InstanceId = usize;
@@ -105,6 +109,13 @@ impl<'p, H: Host> Runtime<'p, H> {
             last_commands: Vec::new(),
         });
         Ok(self.instances.len() - 1)
+    }
+
+    /// Renders the instance's template against its current state and props.
+    pub fn view(&self, id: InstanceId) -> Result<Vec<View>, ViewError> {
+        let inst = &self.instances[id];
+        let nodes = &self.program.components[inst.component].view;
+        view::render(self.program, nodes, &inst.state, &inst.props)
     }
 
     pub fn state(&self, id: InstanceId) -> &Value {

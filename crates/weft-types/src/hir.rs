@@ -140,6 +140,57 @@ pub struct Component {
     pub actions: Vec<Action>,
     /// Named commands (`do ... as name`) and the type each one yields.
     pub commands: Vec<(String, Type)>,
+    /// The checked template; empty when the component has none.
+    pub template: Vec<ViewNode>,
+}
+
+/// A node of a checked template.
+#[derive(Debug, Clone)]
+pub enum ViewNode {
+    Element(ViewElement),
+    /// Literal text, with its whitespace as written.
+    Text(String),
+    /// `{expr}` in text: the value shown as a string (the expression has type `string`).
+    Value(Expr),
+    /// `<if test>` with its `<elif>` arms, then what `<else>` holds.
+    If {
+        arms: Vec<(Expr, Vec<ViewNode>)>,
+        otherwise: Vec<ViewNode>,
+    },
+    /// A template feature that a later slice renders: `each`, `match`, slots and child
+    /// components. Checking skips inside it; rendering reports it.
+    Later {
+        what: String,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct ViewElement {
+    pub tag: String,
+    pub attrs: Vec<ViewAttr>,
+    pub children: Vec<ViewNode>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ViewAttr {
+    /// The name as written, such as `class`, `class:active`, `on:click` or `style:width`.
+    pub name: String,
+    pub value: ViewAttrValue,
+}
+
+#[derive(Debug, Clone)]
+pub enum ViewAttrValue {
+    /// An attribute with no value, such as `decorative`.
+    Bare,
+    /// A quoted literal.
+    Text(String),
+    /// A braced expression.
+    Expr(Expr),
+    /// An `on:` handler: the action it dispatches and the argument expressions, which may
+    /// read `event` from local slot 0.
+    Handler { action: usize, args: Vec<Expr> },
 }
 
 impl Component {
