@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weft marketing page</title>
+<meta name="claude:search" content="A one-page marketing site for Weft, an alternate web standard that replaces HTML, CSS and JavaScript with one strict file format, a typed script language and Elm-style state. It has a 1980s look: bold teal, yellow and pink Memphis-style shapes, chunky retro lettering and an illustrated beige home computer whose screen runs a working counter. Also called a landing page, product page or retro launch page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=VT323&family=Work+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fffdf7,#1d1230);
+--ink:light-dark(#17121f,#f6f1ff);
+--soft:light-dark(#4a4157,#cfc4e3);
+--teal:#00a99d;--teal2:light-dark(#00a99d,#00897f);
+--yel:#ffcc1f;--pink:#ff3d7f;--line:light-dark(#17121f,#f6f1ff);
+--card:light-dark(#ffffff,#2a1b45);
+--case:#e4dccb;--case2:#cfc5b0;--crt:#0f2a1e;--glow:#b9ffd0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:Bungee,"Arial Black",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(34px,6vw,54px)}
+h2{font-size:clamp(28px,4.2vw,44px)}
+h3{font-size:20px;line-height:1.15}
+p{margin:0 0 1em;max-width:66ch}
+code,pre,.mono{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+code{overflow-wrap:anywhere;font-size:.92em}
+pre{overflow-x:auto;margin:0}
+.band{padding-block:clamp(36px,6vw,84px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));position:relative}
+.in{max-width:1240px;margin:0 auto;position:relative}
+:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+
+/* nav */
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:3px solid var(--line)}
+nav{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(5vw,16px)}
+.logo{font-family:Bungee,sans-serif;font-size:24px;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo svg{width:34px;height:34px}
+nav ul{list-style:none;margin:0 0 0 auto;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px}
+nav ul a{display:inline-block;padding:10px 2px;text-decoration:none;font-weight:600}
+nav ul a:hover{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--pink)}
+
+/* hero */
+.hero{background:var(--teal2);color:#fff;overflow:hidden;border-bottom:3px solid var(--line)}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero p{font-size:18px;color:#f2fffd}
+.hero h1{color:#fff;text-shadow:4px 4px 0 #17121f}
+.tag{display:inline-block;background:var(--yel);color:#17121f;font-weight:700;padding:4px 12px;border:3px solid #17121f;box-shadow:4px 4px 0 #17121f;margin-bottom:18px;transform:rotate(-2deg)}
+.ctas{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:10px 20px;font-weight:700;text-decoration:none;border:3px solid #17121f;box-shadow:5px 5px 0 #17121f;color:#17121f;background:var(--yel);transition:transform .12s,box-shadow .12s}
+.btn.alt{background:#fff}
+.btn:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 #17121f}
+.btn:active{transform:translate(3px,3px);box-shadow:2px 2px 0 #17121f}
+.shapes{position:absolute;inset:0;pointer-events:none}
+.shapes svg{position:absolute;width:100%;height:100%}
+
+/* computer */
+.pc{position:relative;max-width:560px;margin-inline:auto;width:100%}
+.mon{background:linear-gradient(160deg,var(--case),var(--case2));border:3px solid #17121f;border-radius:18px 18px 10px 10px;padding:clamp(14px,3vw,26px);box-shadow:10px 10px 0 #17121f;position:relative}
+.mon::after{content:"WEFT ONE";position:absolute;left:24px;bottom:6px;font:12px/1 Bungee,sans-serif;color:#8a7f69;letter-spacing:.02em}
+.led{position:absolute;right:22px;bottom:7px;width:12px;height:7px;background:#3ddc84;border:2px solid #17121f;border-radius:2px}
+.screen{background:radial-gradient(ellipse at 50% 40%,#16402d,var(--crt) 70%);border:3px solid #17121f;border-radius:22px/30px;min-height:clamp(230px,36vw,320px);padding:clamp(14px,3vw,24px);color:var(--glow);font-family:VT323,ui-monospace,monospace;font-size:clamp(19px,2.4vw,23px);line-height:1.2;position:relative;overflow:hidden;box-shadow:inset 0 0 40px rgba(0,0,0,.6);margin-bottom:22px}
+.screen::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 2px,transparent 2px 4px);pointer-events:none}
+.scr-top{display:flex;justify-content:space-between;gap:8px;opacity:.8}
+.count{font-size:clamp(64px,11vw,96px);line-height:1;margin:8px 0 10px;text-shadow:0 0 12px rgba(185,255,208,.6)}
+.scr-btns{display:flex;flex-wrap:wrap;gap:10px;position:relative;z-index:1}
+.scr-btns button{font:inherit;color:var(--crt);background:var(--glow);border:0;min-height:44px;padding:6px 14px;cursor:pointer;border-radius:2px}
+.scr-btns button:hover{background:#fff}
+.scr-btns button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.log{margin-top:12px;opacity:.85;min-height:3.6em;font-size:.9em}
+.log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kbd{height:46px;margin:0 6%;background:linear-gradient(var(--case),var(--case2));border:3px solid #17121f;border-top-width:0;border-radius:0 0 14px 14px;box-shadow:10px 10px 0 #17121f;display:grid;grid-template-columns:repeat(14,1fr);gap:4px;padding:8px 10px}
+.kbd i{background:#f4efe3;border:2px solid #17121f;border-radius:3px}
+.cap{text-align:center;margin-top:14px;font-size:14px;color:#e6fffc}
+
+/* sections */
+.lead{font-size:18px;color:var(--soft)}
+.split{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.code{background:#17121f;color:#f4efe3;border:3px solid var(--line);box-shadow:8px 8px 0 var(--pink);font-size:14px;line-height:1.55}
+.code .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 6px 14px;background:var(--yel);color:#17121f;border-bottom:3px solid #17121f;font-weight:700;font-size:14px}
+.code .bar button{font:inherit;min-height:36px;padding:4px 12px;border:2px solid #17121f;background:#fff;color:#17121f;cursor:pointer}
+.code pre{padding:16px 18px}
+.k{color:#ff8fb5}.s{color:#ffe17a}.c{color:#7fe3d9}.n{color:#b9ffd0}
+.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:14px}
+.steps li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:start}
+.steps b{display:grid;place-items:center;width:52px;height:52px;font:22px Bungee,sans-serif;border:3px solid var(--line);background:var(--yel);color:#17121f;border-radius:50%}
+.steps li:nth-child(2) b{background:var(--teal);color:#fff;border-radius:0}
+.steps li:nth-child(3) b{background:var(--pink);color:#fff;clip-path:polygon(50% 0,100% 100%,0 100%);border:0;padding-top:12px}
+.steps p{margin:0}
+
+.yel{background:var(--yel);color:#17121f;border-block:3px solid var(--line)}
+.yel .lead{color:#3b3320}
+.swap{display:grid;gap:0;margin-top:26px;border:3px solid #17121f;background:#fff;box-shadow:8px 8px 0 #17121f}
+.swap div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);border-bottom:3px solid #17121f}
+.swap div:last-child{border-bottom:0}
+.swap span{padding:14px 18px}
+.swap span:first-child{background:#f1ece0;text-decoration:line-through;text-decoration-color:var(--pink);text-decoration-thickness:3px;color:#5a5246}
+.swap strong{display:block}
+.swap .hd span{text-decoration:none;font:15px Bungee,sans-serif;color:#17121f;background:var(--teal);color:#fff}
+.swap .hd span:first-child{background:#17121f}
+
+.princ{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,36px);margin-top:28px}
+.princ div{position:relative;padding-top:58px}
+.princ svg{position:absolute;top:0;left:0;width:44px;height:44px}
+.princ p{color:var(--soft);margin:0}
+
+.pink{background:var(--pink);color:#fff;border-block:3px solid var(--line)}
+.pink .lead{color:#fff1f6}
+.term{background:var(--crt);color:var(--glow);font-family:VT323,ui-monospace,monospace;font-size:20px;line-height:1.25;border:3px solid #17121f;box-shadow:8px 8px 0 #17121f;padding:16px 18px;overflow-x:auto;white-space:pre}
+
+.track{margin-top:26px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 16px;border:3px solid var(--line);background:var(--card)}
+.row .num{font:22px Bungee,sans-serif}
+.row p{margin:0;color:var(--soft);font-size:15px}
+.row h3{margin:0 0 2px;font-size:17px}
+.st{font-weight:700;font-size:14px;padding:4px 10px;border:2px solid var(--line);white-space:nowrap}
+.st.b{background:var(--teal);color:#fff;border-color:#17121f}
+.st.w{background:var(--yel);color:#17121f;border-color:#17121f}
+.st.c{background:transparent}
+.row.done{box-shadow:6px 6px 0 var(--teal)}
+.row.now{box-shadow:6px 6px 0 var(--yel)}
+.note{font-size:14px;color:var(--soft);margin-top:16px}
+
+.cli{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px;margin-top:22px}
+.cli div{display:grid;grid-template-columns:11ch minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 0;border-bottom:2px dashed var(--soft)}
+.cli code{font-weight:700;font-size:15px}
+.cli .soon code{opacity:.6}
+.cli em{font-style:normal;font-size:13px;font-weight:700;color:var(--pink)}
+
+footer{background:#17121f;color:#f4efe3}
+footer .in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 28px;align-items:center}
+footer p{margin:0;font-size:15px}
+
+@media(max-width:860px){
+  .hero .in,.split{grid-template-columns:minmax(0,1fr)}
+  .princ{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cli{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:560px){
+  .princ{grid-template-columns:minmax(0,1fr)}
+  .swap div{grid-template-columns:minmax(0,1fr)}
+  .swap .hd{display:none}
+  .row{grid-template-columns:34px minmax(0,1fr)}
+  .row .st{grid-column:2;justify-self:start}
+  nav ul{margin-left:0;gap:0 14px}
+  .kbd{grid-template-columns:repeat(9,1fr)}
+  .kbd i:nth-child(n+10){display:none}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.cur{animation:none!important}}
+.cur{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<header>
+  <nav aria-label="Main">
+    <a class="logo" href="#top" aria-label="Weft home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" fill="#ffcc1f" stroke="#17121f" stroke-width="3"/><path d="M8 12h24M8 20h24M8 28h24" stroke="#00a99d" stroke-width="4"/><path d="M14 6v28M26 6v28" stroke="#ff3d7f" stroke-width="4"/></svg>
+      Weft
+    </a>
+    <ul>
+      <li><a href="#messages">How it works</a></li>
+      <li><a href="#changes">What's gone</a></li>
+      <li><a href="#effects">Effects</a></li>
+      <li><a href="#status">Status</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="top">
+<section class="band hero" aria-labelledby="h1">
+  <div class="shapes" aria-hidden="true">
+    <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice">
+      <path d="M40 80 q30 -40 60 0 t60 0 t60 0" fill="none" stroke="#ffcc1f" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="1130" cy="90" r="46" fill="#ff3d7f" stroke="#17121f" stroke-width="5"/>
+      <polygon points="540,520 590,430 640,520" fill="#ffcc1f" stroke="#17121f" stroke-width="5"/>
+      <g fill="#17121f" opacity=".35"><circle cx="70" cy="470" r="5"/><circle cx="100" cy="470" r="5"/><circle cx="130" cy="470" r="5"/><circle cx="70" cy="500" r="5"/><circle cx="100" cy="500" r="5"/><circle cx="130" cy="500" r="5"/><circle cx="70" cy="530" r="5"/><circle cx="100" cy="530" r="5"/><circle cx="130" cy="530" r="5"/></g>
+      <path d="M1040 520 l40 -40 l40 40 l40 -40" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="470" y="40" width="60" height="22" fill="#fff" stroke="#17121f" stroke-width="4" transform="rotate(18 500 51)"/>
+    </svg>
+  </div>
+  <div class="in">
+    <div>
+      <span class="tag">Standard version 1, draft</span>
+      <h1 id="h1">The web, as if HTML, CSS and JavaScript never happened</h1>
+      <p>Weft is an alternate web built from a blank page. One strict file format holds documents, components, styles and tests. One typed script language runs them. Every change on screen starts as a message.</p>
+      <div class="ctas">
+        <a class="btn" href="#messages">See how it works</a>
+        <a class="btn alt" href="#status">What's built today</a>
+      </div>
+    </div>
+
+    <div class="pc">
+      <div class="mon">
+        <div class="screen" role="group" aria-labelledby="scr-title">
+          <div class="scr-top"><span id="scr-title">counter.weft</span><span>READY</span></div>
+          <div class="count" id="count" aria-live="polite">3</div>
+          <div class="scr-btns">
+            <button type="button" id="dec">Decrease</button>
+            <button type="button" id="inc">Increase</button>
+          </div>
+          <div class="log" id="log" aria-hidden="true"><div>&gt; mount Counter {initial: 3}</div><div>&gt; <span class="cur">_</span></div></div>
+        </div>
+        <span class="led" aria-hidden="true"></span>
+      </div>
+      <div class="kbd" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="cap">This screen mimics the Counter in your browser. Each press sends a message, like Weft will.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="messages" aria-labelledby="h-msg">
+  <div class="in split">
+    <div>
+      <h2 id="h-msg">Every change is a message</h2>
+      <p class="lead">Weft applies the Elm architecture to every component. Nothing mutates the view or shared state directly.</p>
+      <ol class="steps">
+        <li><b aria-hidden="true">1</b><p><strong>A click sends a message.</strong> The <code>actions</code> block defines the only messages a component accepts, so a typo in <code>on:click</code> is a compile error.</p></li>
+        <li><b aria-hidden="true">2</b><p><strong>An action computes the next state.</strong> It runs on a draft and commits all at once. <code>count += 1</code> is shorthand for returning the new state.</p></li>
+        <li><b aria-hidden="true">3</b><p><strong>The view follows the state.</strong> The template is a pure function of props and state, with compiled bindings and no virtual DOM.</p></li>
+      </ol>
+    </div>
+    <div class="code">
+      <div class="bar"><span>counter.weft</span><button type="button" id="copy">Copy</button></div>
+<pre id="src"><code><span class="c">&lt;weft</span> version=<span class="s">"1"</span><span class="c">&gt;</span>
+  <span class="c">&lt;component</span> name=<span class="s">"Counter"</span><span class="c">&gt;</span>
+    <span class="c">&lt;props&gt;</span>
+      initial: <span class="k">int</span> = <span class="n">0</span>
+      label: <span class="k">string</span> = <span class="s">"Count"</span>
+    <span class="c">&lt;/props&gt;</span>
+    <span class="c">&lt;state&gt;</span>
+      count: <span class="k">int</span> = initial
+    <span class="c">&lt;/state&gt;</span>
+    <span class="c">&lt;template&gt;</span>
+      <span class="c">&lt;section&gt;</span>
+        <span class="c">&lt;heading&gt;</span>{label}<span class="c">&lt;/heading&gt;</span>
+        <span class="c">&lt;output&gt;</span>{count}<span class="c">&lt;/output&gt;</span>
+        <span class="c">&lt;button</span> on:click=<span class="s">"decrement"</span><span class="c">&gt;</span>Decrease<span class="c">&lt;/button&gt;</span>
+        <span class="c">&lt;button</span> on:click=<span class="s">"increment"</span><span class="c">&gt;</span>Increase<span class="c">&lt;/button&gt;</span>
+      <span class="c">&lt;/section&gt;</span>
+    <span class="c">&lt;/template&gt;</span>
+    <span class="c">&lt;style&gt;</span>
+      section { display: stack; gap: <span class="n">1rem</span>; }
+      output { font-size: <span class="n">2rem</span>; }
+    <span class="c">&lt;/style&gt;</span>
+    <span class="c">&lt;actions&gt;</span>
+      increment <span class="k">=&gt;</span> count += <span class="n">1</span>
+      decrement <span class="k">=&gt;</span> count -= <span class="n">1</span>
+    <span class="c">&lt;/actions&gt;</span>
+  <span class="c">&lt;/component&gt;</span>
+
+  <span class="c">&lt;tests</span> for=<span class="s">"Counter"</span><span class="c">&gt;</span>
+    <span class="k">test</span> <span class="s">"increment adds one"</span> {
+      <span class="k">given props</span> { initial: <span class="n">3</span> }
+      <span class="k">send</span> increment
+      <span class="k">expect</span> state.count == <span class="n">4</span>
+    }
+  <span class="c">&lt;/tests&gt;</span>
+<span class="c">&lt;/weft&gt;</span></code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="band yel" id="changes" aria-labelledby="h-chg">
+  <div class="in">
+    <h2 id="h-chg">Decades of workarounds, left out</h2>
+    <p class="lead">Each rule answers a mistake the real web had to live with. The version 1 draft settles each one.</p>
+    <div class="swap" role="table" aria-label="What Weft replaces">
+      <div class="hd" role="row"><span role="columnheader">On the old web</span><span role="columnheader">In Weft</span></div>
+      <div role="row"><span role="cell">Margins and margin collapse</span><span role="cell"><strong>Parents space their children.</strong> <code>gap</code> and <code>padding</code> on stack, grid, layer and flow layouts.</span></div>
+      <div role="row"><span role="cell">Specificity wars and <code>!important</code></span><span role="cell"><strong>Five ordered cascade layers.</strong> Inside a layer, the later rule wins. Styles reach only their own component.</span></div>
+      <div role="row"><span role="cell"><code>z-index</code> contests</span><span role="cell"><strong>A top layer for overlays.</strong> Menus, popovers and dialogs anchor to a trigger declared in style.</span></div>
+      <div role="row"><span role="cell">Tag soup and quirks mode</span><span role="cell"><strong>One strict parse.</strong> A file parses completely or fails with one located error.</span></div>
+      <div role="row"><span role="cell">Unlabeled controls caught by a linter, maybe</span><span role="cell"><strong>Accessible by construction.</strong> A control without a label is a compile error.</span></div>
+      <div role="row"><span role="cell">Any script can reach any server</span><span role="cell"><strong>No ambient authority.</strong> A document declares the hosts and storage it needs, and anything undeclared fails closed.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-pr">
+  <div class="in">
+    <h2 id="h-pr">Built on a few firm ideas</h2>
+    <div class="princ">
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="#ffcc1f" stroke="currentColor" stroke-width="3"/></svg><h3>Weft Script</h3><p>TypeScript-shaped syntax with sound types, immutable values and no ambient I/O. It compiles to bytecode today and to WebAssembly later.</p></div>
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="4" y="4" width="36" height="36" fill="#00a99d" stroke="currentColor" stroke-width="3"/></svg><h3>Pure core, effects at the edge</h3><p>Actions and templates are pure. Only the runtime does I/O, for commands an action returned.</p></div>
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,3 41,40 3,40" fill="#ff3d7f" stroke="currentColor" stroke-width="3"/></svg><h3>Deterministic</h3><p>The same state and message give the same next state and commands on every engine, which makes tests and replay reliable.</p></div>
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M4 30 q6 -14 12 0 t12 0 t12 0" fill="none" stroke="#00a99d" stroke-width="5" stroke-linecap="round"/></svg><h3>State where it belongs</h3><p>Each component keeps its own state. Shared data lives in stores, which change only when they receive a message.</p></div>
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><g fill="currentColor"><circle cx="10" cy="10" r="4"/><circle cx="22" cy="10" r="4"/><circle cx="34" cy="10" r="4"/><circle cx="10" cy="22" r="4"/><circle cx="22" cy="22" r="4"/><circle cx="34" cy="22" r="4"/><circle cx="10" cy="34" r="4"/><circle cx="22" cy="34" r="4"/><circle cx="34" cy="34" r="4"/></g></svg><h3>Types everywhere</h3><p>Props, state, messages, events, HTTP bodies and storage share one type system, checked before anything runs.</p></div>
+      <div><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M6 38 L22 6 L38 38" fill="none" stroke="#ffcc1f" stroke-width="6" stroke-linejoin="round"/><path d="M6 38 L22 6 L38 38" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><h3>Versioned, not frozen</h3><p>Each file declares the version it targets, so the language can drop a mistake instead of keeping it forever.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band pink" id="effects" aria-labelledby="h-eff">
+  <div class="in split">
+    <div>
+      <h2 id="h-eff">Effects you can test without mocks</h2>
+      <p class="lead">A search box waits for a 250ms pause before it calls the network, and a newer request cancels an older one. In Weft that's three short actions.</p>
+      <p>Commands like <code>time.after</code> and <code>http.get</code> are plain data. The test host lists them, resolves them and moves a virtual clock forward, so the effect test from the standard runs as written on the engine today.</p>
+    </div>
+    <div>
+      <div class="code" style="box-shadow:8px 8px 0 #17121f;margin-bottom:22px">
+        <div class="bar"><span>account-search.weft, actions</span></div>
+<pre><code>typed(q: <span class="k">string</span>) <span class="k">=&gt;</span> {
+  query = q
+  <span class="k">if</span> q.isEmpty() { results = Idle; <span class="k">cancel</span> wait; <span class="k">cancel</span> lookup }
+  <span class="k">else</span> { <span class="k">do</span> time.after(<span class="n">250ms</span>) <span class="k">-&gt;</span> settled(q) <span class="k">as</span> wait }
+}
+settled(q: <span class="k">string</span>) <span class="k">=&gt;</span> {
+  results = Loading
+  <span class="k">do</span> http.get&lt;Hit[]&gt;(<span class="s">`/api/accounts?q=${q.urlEncode()}`</span>) <span class="k">-&gt;</span> found <span class="k">as</span> lookup
+}</code></pre>
+      </div>
+      <div class="term" role="img" aria-label="Terminal output: weft test reports AccountSearch, only the settled query reaches the network, ok. 1 passed, 0 failed, 0 skipped.">$ weft test account-search.weft
+  ok    AccountSearch &gt; only the settled
+        query reaches the network
+
+1 passed, 0 failed, 0 skipped</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="status" aria-labelledby="h-st">
+  <div class="in">
+    <h2 id="h-st">Three of seven slices built, nothing on screen yet</h2>
+    <p class="lead">The reference engine is written in Rust, test-first, one slice of the build order at a time. Today it parses, formats and type-checks <code>.weft</code> files and runs their action and effect tests. Rendering, the client and the server are coming.</p>
+    <div class="track">
+      <div class="row done"><span class="num">1</span><div><h3>Syntax and formatter</h3><p>Lossless parser and <code>weft fmt</code>, round-tripping every example in the standard</p></div><span class="st b">Built</span></div>
+      <div class="row done"><span class="num">2</span><div><h3>Types and script VM</h3><p>Checker and bytecode VM, until the Counter's action tests pass headless</p></div><span class="st b">Built</span></div>
+      <div class="row done"><span class="num">3</span><div><h3>Runtime and test host</h3><p>Message queue, commits, commands and a virtual clock, until the AccountSearch effect test passes</p></div><span class="st b">Built</span></div>
+      <div class="row now"><span class="num">4</span><div><h3>Styling and layout</h3><p>The five-layer cascade and the stack, grid, flow and layer modes</p></div><span class="st w">In progress</span></div>
+      <div class="row"><span class="num">5</span><div><h3>Rendering and client</h3><p>Putting the Counter on screen</p></div><span class="st c">Coming</span></div>
+      <div class="row"><span class="num">6</span><div><h3>Server</h3><p>Snapshots, resumption and typed server functions</p></div><span class="st c">Coming</span></div>
+      <div class="row"><span class="num">7</span><div><h3>Workers and conformance</h3><p>Supervised workers, persistence, embeds and the conformance suite</p></div><span class="st c">Coming</span></div>
+    </div>
+    <p class="note">Slices 1 to 3 pass their test suites and are in review. The engine's source is private for now.</p>
+
+    <h3 style="margin-top:44px;font-size:24px">One command for everything</h3>
+    <div class="cli">
+      <div><code>weft fmt</code><span>Formats files in the one canonical style</span></div>
+      <div><code>weft check</code><span>Type-checks and reports the first error with its line and column</span></div>
+      <div><code>weft test</code><span>Runs action, property and effect tests</span></div>
+      <div class="soon"><code>weft serve</code><span>Dev server with hot reload that keeps component state <em>Coming</em></span></div>
+      <div class="soon"><code>weft build</code><span>Builds bundles and splits server code out <em>Coming</em></span></div>
+      <div class="soon"><code>weft replay</code><span>Replays a recorded message log, step by step <em>Coming</em></span></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <div class="in">
+    <p><strong style="font-family:Bungee,sans-serif;font-weight:400">Weft</strong> · Standard version 1, draft · Reference engine in Rust</p>
+    <p><a href="#top">Back to top</a></p>
+  </div>
+</footer>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  let count = 3;
+  const lines = ["> mount Counter {initial: 3}"];
+  const draw = () => {
+    $("count").textContent = count;
+    $("log").innerHTML = lines.slice(-2).map(l => "<div>" + l.replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</div>").join("") + '<div>&gt; <span class="cur">_</span></div>';
+  };
+  const send = (msg, d) => {
+    const before = count;
+    count += d;
+    lines.push("> " + msg + "  count " + before + " -> " + count);
+    draw();
+  };
+  $("inc").addEventListener("click", () => send("increment", 1));
+  $("dec").addEventListener("click", () => send("decrement", -1));
+  draw();
+
+  $("copy").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText($("src").textContent);
+      b.textContent = "Copied";
+    } catch (err) {
+      b.textContent = "Select and copy";
+    }
+    setTimeout(() => { b.textContent = "Copy"; }, 1600);
+  });
+}
+</script>
+</body>
+</html>
