@@ -63,14 +63,16 @@ slice is its own pull request and ends with a passing test suite before the next
 | 1 | `weft-syntax` and `weft fmt`, with round trips over every example in the standard | Done |
 | 2 | `weft-types` and the `weft-script` VM, until the Counter's action tests pass headless | Done |
 | 3 | `weft-runtime` with the test host, until the AccountSearch effects test passes | Done |
-| 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | Next |
-| 5 | `weft-render` and `weft-client`, putting the Counter on screen | |
+| 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | Done |
+| 5 | `weft-render` and `weft-client`, putting the Counter on screen | Next |
 | 6 | `weft-server`, with snapshots, resumption and server functions | |
 | 7 | Workers, persistence, embeds and the conformance suite | |
 
 Today you can parse, format and type-check `.weft` files and run their action and effect
-tests on the runtime, with commands resolved by the test host instead of mocks. Nothing
-renders yet. The checker reports features that need a later slice (derived values,
+tests on the runtime, with commands resolved by the test host instead of mocks. Style
+blocks are type-checked, and `weft layout` renders a component's template against its
+state, runs the five-layer cascade and prints the layout tree. Nothing is painted yet.
+The checker reports features that need a later slice (derived values,
 stores, subscriptions, lifecycle handlers, lambdas, most methods and commands beyond
 `time.after` and `http.get`, generics beyond `Result` and `Cmd`, and `decimal`) as "not
 supported yet" rather than misreading them.
@@ -95,8 +97,9 @@ Or run the command without installing it: `cargo run -p weft-cli -- <command>`.
 | --- | --- |
 | `weft fmt [paths]` | Formats `.weft` files in place in the one canonical style. Directories are searched recursively; `-` formats standard input to standard output. |
 | `weft fmt --check [paths]` | Lists files that aren't formatted and exits with 1, without writing. |
-| `weft check [paths]` | Type-checks files and prints the first error in each as `file:line:column: message`. |
+| `weft check [paths]` | Type-checks files, style blocks included, and prints the first error in each as `file:line:column: message`. |
 | `weft test [paths]` | Runs the `tests` blocks in each file. |
+| `weft layout <file> [--component Name] [--width px]` | Prints the layout tree of the file's document, or of a component mounted with its default props (default width 800). |
 
 Paths default to the current directory. For example, running the Counter's tests from
 the standard:
@@ -133,6 +136,24 @@ crates/weft-test/tests/modules/account-search.weft
 1 passed, 0 failed, 0 skipped
 ```
 
+`weft layout` mounts a component with its default props, renders its template, styles it
+and lays it out. Text is measured with fixed metrics (each character is half the font
+size wide), so the numbers are the same on every machine:
+
+```console
+$ weft layout --width 320 crates/weft-test/tests/modules/counter.weft
+Counter 0,0 320x202.4
+  section 0,0 320x202.4
+    heading 0,0 320x44.8
+      line 0,0 80x44.8 "Count"
+    output 0,60.8 320x44.8
+      line 0,60.8 16x44.8 "0"
+    button 0,121.6 90x32.4
+      line 13,126.6 64x22.4 "Decrease"
+    button 0,170 90x32.4
+      line 13,175 64x22.4 "Increase"
+```
+
 ## Workspace layout
 
 The client, server and test harness will share one runtime crate and differ only in the
@@ -143,11 +164,11 @@ The client, server and test harness will share one runtime crate and differ only
 | `weft-syntax` | Lexers and parsers for markup and every sublanguage; lossless syntax tree; formatter | Built |
 | `weft-types` | Name resolution, type checking, exhaustiveness; typed HIR | Built (slice 2 subset) |
 | `weft-script` | Bytecode compiler and VM with fuel metering | Built (slice 2 subset) |
-| `weft-test` | Test host with a virtual clock, and the test runner | Action and effect tests |
-| `weft-cli` | The `weft` command | `fmt`, `check`, `test` |
+| `weft-test` | Test host with a virtual clock, the test runner, and layout snapshots | Action and effect tests, layout snapshots |
+| `weft-cli` | The `weft` command | `fmt`, `check`, `test`, `layout` |
 | `weft-runtime` | Message queue, instances, commits, command names and policies, the `Host` seam | Built (slice 3 subset) |
-| `weft-style` | Style parsing, selector matching, the five-layer cascade | Placeholder |
-| `weft-layout` | Constraint pass: stack, grid, flow and text, layer | Placeholder |
+| `weft-style` | Style parsing, selector matching, the five-layer cascade | Built (slice 4 subset) |
+| `weft-layout` | Constraint pass: stack, grid, flow and text, layer | Built (slice 4 subset) |
 | `weft-render` | Display lists, surfaces, GPU and software rasterizers | Placeholder |
 | `weft-a11y` | Accessibility tree | Placeholder |
 | `weft-data` | Canonical binary encoding, typed JSON, snapshots | Placeholder |
@@ -163,6 +184,7 @@ Other places worth knowing:
 - `crates/weft-syntax/tests/formatted/`: the canonical formatting of each example.
 - `crates/weft-test/tests/modules/`: the Counter and AccountSearch examples with their
   tests, as written in the standard.
+- `crates/weft-test/tests/layout/`: layout-tree snapshots (`UPDATE_GOLDEN=1` rewrites them).
 
 ## Developing
 

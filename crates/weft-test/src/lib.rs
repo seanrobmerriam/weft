@@ -7,9 +7,11 @@
 //! exists.
 
 mod host;
+mod layout;
 mod show;
 
 pub use host::TestHost;
+pub use layout::layout_module;
 
 use weft_runtime::{Envelope, InstanceId, Runtime};
 use weft_script::{Env, Machine, Program, Value, compile, compile_expr};

@@ -1,0 +1,6 @@
+Avatar 0,0 300x64
+  figure 0,0 64x64
+    image 0,0 64x64
+    badge 50,47.2 14x16.8
+      anon 54,47.2 6x16.8
+        line 54,47.2 6x16.8 "3"

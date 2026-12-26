@@ -1,0 +1,9 @@
+Panel 0,0 300x147.6
+  article 0,0 300x147.6
+    heading 16,16 268x44.8
+      line 16,16 160x44.8 "Settlement"
+    p 16,68.8 268x22.4
+      line 16,68.8 176x22.4 "Batches close at five."
+    aside 16,99.2 268x32.4
+      p 21,104.2 258x22.4
+        line 21,104.2 184x22.4 "Wire cutoff is earlier."

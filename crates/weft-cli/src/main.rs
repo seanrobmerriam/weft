@@ -1,4 +1,5 @@
-//! The `weft` command. Subcommands arrive slice by slice: `fmt`, then `check` and `test`.
+//! The `weft` command. Subcommands arrive slice by slice: `fmt`, then `check` and `test`,
+//! then `layout`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,18 @@ enum Command {
         /// Files or directories to test. Defaults to `.`.
         paths: Vec<PathBuf>,
     },
+    /// Print the layout tree of a module's document, or of a component mounted with its
+    /// default props.
+    Layout {
+        /// The `.weft` file.
+        file: PathBuf,
+        /// The component to mount. Defaults to the document, or the only component.
+        #[arg(long)]
+        component: Option<String>,
+        /// The inline size to lay out in, in pixels.
+        #[arg(long, default_value_t = 800.0)]
+        width: f32,
+    },
 }
 
 fn main() -> ExitCode {
@@ -41,6 +54,11 @@ fn main() -> ExitCode {
         Command::Fmt { check, paths } => fmt(check, paths),
         Command::Check { paths } => check(paths),
         Command::Test { paths } => test(paths),
+        Command::Layout {
+            file,
+            component,
+            width,
+        } => layout(&file, component.as_deref(), width),
     }
 }
 
@@ -82,12 +100,31 @@ fn check(paths: Vec<PathBuf>) -> ExitCode {
         if let Err(e) = weft_types::check(&src) {
             eprintln!("{}:{e}", file.display());
             failed = true;
+        } else if let Err(e) = weft_style::module_styles(&src) {
+            eprintln!("{}:{e}", file.display());
+            failed = true;
         }
     }
     if failed {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn layout(file: &Path, component: Option<&str>, width: f32) -> ExitCode {
+    let Some(src) = read(file) else {
+        return ExitCode::FAILURE;
+    };
+    match weft_test::layout_module(&src, component, width) {
+        Ok(tree) => {
+            print!("{tree}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{}:{e}", file.display());
+            ExitCode::FAILURE
+        }
     }
 }
 

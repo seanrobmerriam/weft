@@ -92,3 +92,56 @@ standard is updated.
 27. **A trapped action in a test.** The standard delivers `@error` to the component.
     Lifecycle handlers aren't supported yet, so a trap fails the test, naming the action
     and the trap, and the state is rolled back.
+
+## Slice 4: styling and layout
+
+28. **What `flow` and `stack` mean by default.** "`flow` is the default for text elements"
+    doesn't list them. The engine treats `heading`, `p`, `quote`, `code`, `codeblock`,
+    `math`, the inline elements, `item`, `term`, `def`, `caption`, `cell`, `output`, `label`
+    and `button` as text elements; everything else, including unknown elements and a
+    component's host box, is a `stack`.
+29. **Which elements sit inside a line.** Inside a `flow` box, `em`, `strong`, `mark`,
+    `sub`, `sup`, `kbd`, `abbr`, `time`, `link`, `code` and `break` join the lines of text;
+    any other child starts a block. This slice doesn't give inline elements boxes of their
+    own: their text joins the line, and their font size can make the line taller.
+30. **Engine defaults.** The standard names the layer but not its contents. The engine's
+    defaults are a style sheet (`ENGINE_DEFAULTS` in `weft-style`): headings are bold and
+    sized by level (2rem, 1.5rem, 1.25rem, 1.125rem), where the level counts enclosing
+    `section`, `article`, `aside` and `nav`; buttons get padding, a 1px border and
+    `inline-size: fit`.
+31. **`rem`, `ch` and the reader's minimum font size.** `rem` is always 16px, so a reader
+    who raises the minimum font size makes text bigger without moving layouts that are
+    sized in `rem`. `ch` is half an `em`, matching the test metrics.
+32. **Whose constraint a container query reads.** "The constraint the parent passed down"
+    is read as the inline size offered to the element the rule matches. A block-size
+    query doesn't hold yet, because no constraint is passed down in the block direction.
+    Intrinsic sizes are measured under the same constraint the parent was given.
+33. **Scope and combinators.** Every compound in a component's selector must match an
+    element its own template created, except `:host`, which matches its own box. So
+    `:host > section` works, but `main section` can't depend on where the component is
+    placed. The engine's defaults reach every scope.
+34. **Which rules are the instance layer.** A parent's rules for a child's host box (by
+    the component's name) and for its parts (`::part`) are layer 4. The child's own
+    `:host` rules are layer 3, so the parent wins.
+35. **Colors.** There are no named colors besides `currentcolor` and `transparent`, which
+    keeps every color an explicit value: OKLCH, `rgb()`, hex, `color-mix()` or
+    `light-dark()`. `color-mix()` stays unresolved in the computed style for the renderer.
+36. **`padding` with several values.** Two values are block then inline; four are
+    block-start, inline-end, block-end and inline-start, in that order. `gap` with two
+    values is block then inline.
+37. **Text measuring and line breaking.** Until the renderer brings real fonts, text is
+    measured with fixed metrics (each character advances half the font size) and lines
+    break at spaces. UAX 14 line breaking, bidirectional text, hyphenation, `balance`,
+    `pretty` and `justify` (which lays out like `start`) arrive with real text shaping.
+38. **What layout leaves for later.** Anchored popovers in the top layer, `sticky`,
+    scrolling, `subgrid`, `minmax()`, the block direction of writing modes, and fraction
+    tracks' minimum content sizes are parsed and type-checked but not laid out yet.
+    `weft check` doesn't yet flag a rule that a later rule always overrides.
+39. **Template whitespace.** Text in a template keeps its words; each run of whitespace
+    becomes one space, and whitespace at the start and end of an element is dropped. In a
+    stack, grid or layer, text that is only whitespace makes no box, and other loose text
+    gets an anonymous `flow` box.
+40. **No `taffy` or `parley` yet.** The implementation map suggests them for
+    `weft-layout`. This slice lays out with its own small engine instead, so every
+    decision above is explicit and the layout snapshots stay exact. Real text shaping can
+    still come from `parley` behind the `Measure` trait.

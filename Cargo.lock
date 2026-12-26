@@ -208,6 +208,7 @@ name = "weft-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "weft-style",
  "weft-syntax",
  "weft-test",
  "weft-types",
@@ -224,6 +225,10 @@ version = "0.1.0"
 [[package]]
 name = "weft-layout"
 version = "0.1.0"
+dependencies = [
+ "weft-style",
+ "weft-syntax",
+]
 
 [[package]]
 name = "weft-lsp"
@@ -256,6 +261,9 @@ version = "0.1.0"
 [[package]]
 name = "weft-style"
 version = "0.1.0"
+dependencies = [
+ "weft-syntax",
+]
 
 [[package]]
 name = "weft-syntax"
@@ -268,8 +276,11 @@ dependencies = [
 name = "weft-test"
 version = "0.1.0"
 dependencies = [
+ "weft-layout",
  "weft-runtime",
  "weft-script",
+ "weft-style",
+ "weft-syntax",
  "weft-types",
 ]
 
