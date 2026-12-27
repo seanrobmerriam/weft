@@ -64,14 +64,16 @@ slice is its own pull request and ends with a passing test suite before the next
 | 2 | `weft-types` and the `weft-script` VM, until the Counter's action tests pass headless | Done |
 | 3 | `weft-runtime` with the test host, until the AccountSearch effects test passes | Done |
 | 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | Done |
-| 5 | `weft-render` and `weft-client`, putting the Counter on screen | Next |
+| 5 | `weft-render` and `weft-client`, putting the Counter on screen | Renderer done; window client next |
 | 6 | `weft-server`, with snapshots, resumption and server functions | |
 | 7 | Workers, persistence, embeds and the conformance suite | |
 
 Today you can parse, format and type-check `.weft` files and run their action and effect
 tests on the runtime, with commands resolved by the test host instead of mocks. Style
 blocks are type-checked, and `weft layout` renders a component's template against its
-state, runs the five-layer cascade and prints the layout tree. Nothing is painted yet.
+state, runs the five-layer cascade and prints the layout tree. `weft render` paints it to
+a PNG with the deterministic software rasterizer, and render tests (`render`, role
+queries like `button("Save")`, and `click`) run headless. There's no window yet.
 The checker reports features that need a later slice (derived values,
 stores, subscriptions, lifecycle handlers, lambdas, most methods and commands beyond
 `time.after` and `http.get`, generics beyond `Result` and `Cmd`, and `decimal`) as "not
@@ -100,6 +102,7 @@ Or run the command without installing it: `cargo run -p weft-cli -- <command>`.
 | `weft check [paths]` | Type-checks files, style blocks included, and prints the first error in each as `file:line:column: message`. |
 | `weft test [paths]` | Runs the `tests` blocks in each file. |
 | `weft layout <file> [--component Name] [--width px]` | Prints the layout tree of the file's document, or of a component mounted with its default props (default width 800). |
+| `weft render <file> --out file.png [--component Name] [--width px]` | Paints the same tree to a PNG with the software rasterizer. |
 
 Paths default to the current directory. For example, running the Counter's tests from
 the standard:
@@ -108,10 +111,10 @@ the standard:
 $ weft test crates/weft-test/tests/modules
 crates/weft-test/tests/modules/counter.weft
   ok    Counter > increment adds one
-  skip  Counter > renders the label and the count (render tests need the headless renderer (build order step 5))
+  ok    Counter > renders the label and the count
   ok    Counter > increment then decrement returns to the start
 
-2 passed, 0 failed, 1 skipped
+3 passed, 0 failed, 0 skipped
 ```
 
 A typo in a message is a compile error, located inside the attribute:
@@ -124,8 +127,10 @@ counter.weft:19:27: `incremnt` is not a message of `Counter`; its messages are `
 `weft test` runs `given props`, `given state`, `send`, `expect` and `forall` properties,
 plus the effect steps: `commands` and `pending` show commands as data, `resolve name with
 value` finishes one, and `advance 250ms` fires timers on a virtual clock. A property tries
-100 reproducible values and shrinks a failure to the smallest counterexample. Tests that
-render are reported as skipped until the renderer lands. The AccountSearch effects test
+100 reproducible values and shrinks a failure to the smallest counterexample. Render
+tests mount a component with `render Counter(label: "Votes")`, find elements with role
+queries like `heading()` or `button("Increase")`, read their `.text` and `click` them.
+`press` is skipped until keyboard focus lands. The AccountSearch effects test
 from the standard runs as written:
 
 ```console
@@ -154,6 +159,17 @@ Counter 0,0 320x202.4
       line 13,175 64x22.4 "Increase"
 ```
 
+`weft render` paints the same tree with the software rasterizer. Its output is
+byte-for-byte the same on every machine, so the pixel snapshots in
+`crates/weft-test/tests/pixels` are exact:
+
+```console
+$ weft render --width 320 --out counter.png crates/weft-test/tests/modules/counter.weft
+wrote counter.png (320x203)
+```
+
+![The Counter painted by weft render](docs/images/counter.png)
+
 ## Workspace layout
 
 The client, server and test harness will share one runtime crate and differ only in the
@@ -164,12 +180,12 @@ The client, server and test harness will share one runtime crate and differ only
 | `weft-syntax` | Lexers and parsers for markup and every sublanguage; lossless syntax tree; formatter | Built |
 | `weft-types` | Name resolution, type checking, exhaustiveness; typed HIR | Built (slice 2 subset) |
 | `weft-script` | Bytecode compiler and VM with fuel metering | Built (slice 2 subset) |
-| `weft-test` | Test host with a virtual clock, the test runner, and layout snapshots | Action and effect tests, layout snapshots |
-| `weft-cli` | The `weft` command | `fmt`, `check`, `test`, `layout` |
+| `weft-test` | Test host with a virtual clock, the test runner, and layout and pixel snapshots | Action, effect and render tests; layout and pixel snapshots |
+| `weft-cli` | The `weft` command | `fmt`, `check`, `test`, `layout`, `render` |
 | `weft-runtime` | Message queue, instances, commits, command names and policies, the `Host` seam | Built (slice 3 subset) |
 | `weft-style` | Style parsing, selector matching, the five-layer cascade | Built (slice 4 subset) |
 | `weft-layout` | Constraint pass: stack, grid, flow and text, layer | Built (slice 4 subset) |
-| `weft-render` | Display lists, surfaces, GPU and software rasterizers | Placeholder |
+| `weft-render` | Display lists, surfaces, GPU and software rasterizers | Display list and software rasterizer |
 | `weft-a11y` | Accessibility tree | Placeholder |
 | `weft-data` | Canonical binary encoding, typed JSON, snapshots | Placeholder |
 | `weft-client` | Window, input, network, storage, capability prompts | Placeholder |

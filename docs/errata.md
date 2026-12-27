@@ -145,3 +145,30 @@ standard is updated.
     `weft-layout`. This slice lays out with its own small engine instead, so every
     decision above is explicit and the layout snapshots stay exact. Real text shaping can
     still come from `parley` behind the `Measure` trait.
+41. **Render tests run headless.** A test's `render Comp(prop: value)` step mounts the
+    component with those props and must come first; props are named, and unknown or
+    mistyped ones are check errors. Role queries such as `heading()` and
+    `button("Increase")` match an element whose tag is the role. The label is the
+    element's `label` attribute if it has one, otherwise its trimmed text. A query with
+    no label must match exactly one element; the error names how many matched and
+    suggests a label. `query.text` is the element's text, and `click query` runs the
+    element's `on:click` with the event as `()`. `press` waits for keyboard focus.
+42. **The software rasterizer is the reference.** Pixel snapshots come from
+    `weft-render`'s software rasterizer, which covers edge pixels by area, blends in
+    straight-alpha sRGB, and converts OKLCH and `color-mix` through OKLab, clipping
+    out-of-gamut channels. It uses no floating-point library calls whose results vary by
+    platform beyond the standard `powf` and `cbrt`, so the same tree gives the same PNG
+    bytes everywhere CI runs. The GPU path will be checked against it, not the other way
+    round.
+43. **Paint order.** Each box paints its background, then its border inside its edge,
+    then its children in tree order, with text at its lines. `opacity` multiplies down
+    the tree into each item's alpha rather than compositing a group; group compositing
+    comes with layers.
+44. **A built-in fallback font.** Until real fonts arrive, text is drawn with a 5 by 7
+    pixel font for printable ASCII, scaled so each character fills the fixed metrics'
+    half-em cell, and centred in its line box. Other characters draw as an empty box.
+    Snapshots therefore check layout and color faithfully but not glyph shapes.
+45. **No new dependencies for painting.** The implementation map suggests `vello`,
+    `wgpu` and `tiny-skia`. The reference rasterizer and its PNG writer (stored deflate
+    blocks) are in-house, so snapshots don't move when a dependency changes. The window
+    client, which needs a windowing crate, waits for a decision on dependencies.

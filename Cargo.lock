@@ -281,6 +281,7 @@ name = "weft-test"
 version = "0.1.0"
 dependencies = [
  "weft-layout",
+ "weft-render",
  "weft-runtime",
  "weft-script",
  "weft-style",

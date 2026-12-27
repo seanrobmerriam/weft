@@ -1,5 +1,5 @@
 //! The `weft` command. Subcommands arrive slice by slice: `fmt`, then `check` and `test`,
-//! then `layout`.
+//! then `layout`, then `render`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -47,6 +47,21 @@ enum Command {
         #[arg(long, default_value_t = 800.0)]
         width: f32,
     },
+    /// Paint a module's document, or a component mounted with its default props, to a
+    /// PNG with the deterministic software rasterizer.
+    Render {
+        /// The `.weft` file.
+        file: PathBuf,
+        /// The PNG file to write.
+        #[arg(long)]
+        out: PathBuf,
+        /// The component to mount. Defaults to the document, or the only component.
+        #[arg(long)]
+        component: Option<String>,
+        /// The inline size to lay out in, in pixels.
+        #[arg(long, default_value_t = 800.0)]
+        width: f32,
+    },
 }
 
 fn main() -> ExitCode {
@@ -59,6 +74,12 @@ fn main() -> ExitCode {
             component,
             width,
         } => layout(&file, component.as_deref(), width),
+        Command::Render {
+            file,
+            out,
+            component,
+            width,
+        } => render(&file, &out, component.as_deref(), width),
     }
 }
 
@@ -126,6 +147,27 @@ fn layout(file: &Path, component: Option<&str>, width: f32) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn render(file: &Path, out: &Path, component: Option<&str>, width: f32) -> ExitCode {
+    let Some(src) = read(file) else {
+        return ExitCode::FAILURE;
+    };
+    let png = match weft_test::render_module(&src, component, width) {
+        Ok(png) => png,
+        Err(e) => {
+            eprintln!("{}:{e}", file.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(e) = std::fs::write(out, &png) {
+        eprintln!("{}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
+    let w = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+    let h = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+    println!("wrote {} ({w}x{h})", out.display());
+    ExitCode::SUCCESS
 }
 
 fn test(paths: Vec<PathBuf>) -> ExitCode {

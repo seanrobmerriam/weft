@@ -11,7 +11,7 @@ mod layout;
 mod show;
 
 pub use host::TestHost;
-pub use layout::layout_module;
+pub use layout::{layout_module, render_module};
 
 use weft_runtime::{Attr, Envelope, InstanceId, Runtime, View};
 use weft_script::{

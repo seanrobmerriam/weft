@@ -1,0 +1,32 @@
+<weft version="1">
+  <!-- Backgrounds, borders, rounded corners and color: a pixel snapshot fixture. -->
+  <theme name="swatch">
+    color.ink: oklch(25% 0.02 260)
+    color.accent: oklch(62% 0.19 255)
+    color.paper: oklch(97% 0.01 90)
+  </theme>
+  <component name="Swatch">
+    <props>
+      title: string = "Weft"
+    </props>
+    <template>
+      <section>
+        <heading>{title}</heading>
+        <row>
+          <chip class="a">OKLCH</chip>
+          <chip class="b">mix</chip>
+          <chip class="c">hex</chip>
+        </row>
+      </section>
+    </template>
+    <style>
+      section { background: $color.paper; padding: 12px; gap: 8px; color: $color.ink; border: 2px solid $color.ink; }
+      heading { font-size: 1.5rem; }
+      row { axis: inline; gap: 8px; }
+      chip { padding: 4px 8px; border-radius: 6px; color: #ffffff; }
+      .a { background: $color.accent; }
+      .b { background: color-mix(in oklch, $color.accent, #ff0000 40%); }
+      .c { background: #2a7d4f; }
+    </style>
+  </component>
+</weft>
