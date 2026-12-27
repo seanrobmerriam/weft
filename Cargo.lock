@@ -237,6 +237,10 @@ version = "0.1.0"
 [[package]]
 name = "weft-render"
 version = "0.1.0"
+dependencies = [
+ "weft-layout",
+ "weft-style",
+]
 
 [[package]]
 name = "weft-runtime"

@@ -9,6 +9,8 @@
 //! Text is measured through [`Measure`]. [`FixedMetrics`] gives every character half the
 //! font size, so layouts are deterministic everywhere and snapshots diff cleanly.
 
+use std::rc::Rc;
+
 use weft_style::{
     Align, Axis, Computed, Display, Distribute, NodeId, NodeKind, Size, Styles, TextAlign,
     TextWrap, Track, Tree,
@@ -45,6 +47,8 @@ pub struct LayoutBox {
     pub children: Vec<LayoutBox>,
     /// A line's text.
     pub text: Option<String>,
+    /// The computed style the box paints with; a line has its flow box's style.
+    pub style: Option<Rc<Computed>>,
 }
 
 impl LayoutBox {
@@ -323,6 +327,7 @@ impl Engine<'_, '_> {
             h,
             children,
             text: None,
+            style: Some(Rc::new(item.style.clone())),
         }
     }
 
@@ -566,6 +571,7 @@ impl Engine<'_, '_> {
 
     fn flow(&self, item: &Item, inner_w: f32) -> (Vec<LayoutBox>, f32) {
         let s = &item.style;
+        let shared = Rc::new(s.clone());
         let mut boxes = Vec::new();
         let mut y = 0.0f32;
         let mut first = true;
@@ -591,6 +597,7 @@ impl Engine<'_, '_> {
                             h: height,
                             children: Vec::new(),
                             text: Some(text),
+                            style: Some(shared.clone()),
                         });
                         y += height;
                     }
