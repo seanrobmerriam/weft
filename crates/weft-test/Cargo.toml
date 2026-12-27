@@ -1,12 +1,18 @@
 [package]
 name = "weft-test"
-description = "The headless host: virtual clock, role-based queries and the test runner."
+description = "The headless test host and runner for Weft tests blocks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-layout = { path = "../weft-layout" }
+weft-runtime = { path = "../weft-runtime" }
+weft-script = { path = "../weft-script" }
+weft-style = { path = "../weft-style" }
+weft-syntax = { path = "../weft-syntax" }
+weft-types = { path = "../weft-types" }
 
 [lints]
 workspace = true

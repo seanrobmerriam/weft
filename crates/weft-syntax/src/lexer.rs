@@ -52,6 +52,18 @@ pub(crate) fn lex(src: &str) -> Result<Vec<Token>, SyntaxError> {
     Ok(lexer.tokens)
 }
 
+/// Lexes a stand-alone Weft Script fragment, such as a message expression in an `on:`
+/// attribute.
+pub(crate) fn lex_script(src: &str) -> Result<Vec<Token>, SyntaxError> {
+    let mut lexer = Lexer {
+        src,
+        pos: 0,
+        tokens: Vec::new(),
+    };
+    lexer.script(Stop::At(src.len()))?;
+    Ok(lexer.tokens)
+}
+
 #[derive(Clone, Copy)]
 enum Stop {
     /// Stop at a byte offset (the end of a raw block).

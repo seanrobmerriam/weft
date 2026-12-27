@@ -1,0 +1,10 @@
+Example 0,0 800x67.2
+  section 0,0 800x67.2
+    nav 0,0 256x67.2
+      anon 0,0 256x22.4
+        line 0,0 32x22.4 "Menu"
+    main 272,0 528x67.2
+      heading 272,0 528x44.8
+        line 272,0 128x44.8 "Accounts"
+      p 272,44.8 528x22.4
+        line 272,44.8 376x22.4 "Every account settles at the end of its window."

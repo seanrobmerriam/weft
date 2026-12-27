@@ -1,0 +1,10 @@
+Counter 0,0 320x202.4
+  section 0,0 320x202.4
+    heading 0,0 320x44.8
+      line 0,0 80x44.8 "Count"
+    output 0,60.8 320x44.8
+      line 0,60.8 16x44.8 "0"
+    button 0,121.6 90x32.4
+      line 13,126.6 64x22.4 "Decrease"
+    button 0,170 90x32.4
+      line 13,175 64x22.4 "Increase"

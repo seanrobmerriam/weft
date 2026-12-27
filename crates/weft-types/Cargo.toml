@@ -1,12 +1,13 @@
 [package]
 name = "weft-types"
-description = "Name resolution, type checking, exhaustiveness and capability inference, as incremental queries shared by the compiler and the language server."
+description = "Name resolution, type checking and exhaustiveness for Weft modules, producing typed HIR."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-syntax = { path = "../weft-syntax" }
 
 [lints]
 workspace = true

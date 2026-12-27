@@ -17,7 +17,8 @@ pub struct SyntaxError {
 }
 
 impl SyntaxError {
-    pub(crate) fn new(src: &str, offset: usize, message: impl Into<String>) -> Self {
+    /// An error at `offset` in `src`, with its line and column worked out.
+    pub fn new(src: &str, offset: usize, message: impl Into<String>) -> Self {
         let offset = offset.min(src.len());
         let before = &src[..offset];
         let line = before.matches('\n').count() + 1;

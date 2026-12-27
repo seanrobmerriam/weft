@@ -1,0 +1,14 @@
+body 0,0 480x145.6
+  article 0,0 480x145.6
+    heading 0,0 480x44.8
+      line 0,0 288x44.8 "Settlement windows"
+    p 0,44.8 480x22.4
+      line 0,44.8 208x22.4 "Batches close at 5 PM UTC."
+    section 0,67.2 480x78.4
+      heading 0,67.2 480x33.6
+        line 0,67.2 84x33.6 "Cutoffs"
+      list 0,100.8 480x44.8
+        item 0,100.8 480x22.4
+          line 0,100.8 88x22.4 "Wire cutoff"
+        item 0,123.2 480x22.4
+          line 0,123.2 80x22.4 "ACH cutoff"

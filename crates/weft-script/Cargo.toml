@@ -1,12 +1,16 @@
 [package]
 name = "weft-script"
-description = "The Weft Script typed IR, bytecode compiler and VM with fuel metering; later Wasm output."
+description = "The Weft Script bytecode compiler and VM with fuel metering."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-types = { path = "../weft-types" }
+
+[dev-dependencies]
+weft-syntax = { path = "../weft-syntax" }
 
 [lints]
 workspace = true
