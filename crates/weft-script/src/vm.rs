@@ -21,11 +21,17 @@ pub enum Trap {
     OutOfFuel,
     StackOverflow,
     NoMatch,
+    /// A render test's query matched no element, or more than one.
+    Query(String),
 }
 
 impl fmt::Display for Trap {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Trap::Query(m) = self {
+            return f.write_str(m);
+        }
         f.write_str(match self {
+            Trap::Query(_) => unreachable!(),
             Trap::IntegerOverflow => "integer overflow",
             Trap::DivisionByZero => "division by zero",
             Trap::OutOfFuel => "ran out of fuel",
@@ -49,6 +55,44 @@ pub struct Env {
     pub pending: Vec<Value>,
     /// Commands started and cancelled so far by the running action, in order.
     pub cmd_ops: Vec<CmdOp>,
+    /// What a render test can see, for its queries.
+    pub screen: Vec<ScreenItem>,
+    /// Why the screen couldn't be rendered, if it couldn't; queries report it.
+    pub screen_error: Option<String>,
+}
+
+/// An element a render test's query can find.
+#[derive(Debug, Clone)]
+pub struct ScreenItem {
+    pub role: String,
+    /// The `label` attribute, or else the element's text.
+    pub label: String,
+    pub text: String,
+    /// The `on:click` handler: the action and its argument code (reading `event` from
+    /// local slot 0).
+    pub click: Option<(usize, Vec<Chunk>)>,
+}
+
+/// Finds the one element a query names, or says why it can't.
+pub fn find_on_screen<'s>(
+    screen: &'s [ScreenItem],
+    role: &str,
+    label: Option<&str>,
+) -> Result<&'s ScreenItem, String> {
+    let hits: Vec<&ScreenItem> = screen
+        .iter()
+        .filter(|i| i.role == role && label.is_none_or(|l| i.label == l))
+        .collect();
+    match (&hits[..], label) {
+        ([one], _) => Ok(one),
+        ([], None) => Err(format!("no `{role}` is on screen")),
+        ([], Some(l)) => Err(format!("no `{role}` labelled {l:?} is on screen")),
+        (many, _) => Err(format!(
+            "{} `{role}` elements are on screen; give a label, like `{role}({:?})`",
+            many.len(),
+            many[0].label
+        )),
+    }
 }
 
 /// What an action asked the runtime to do with commands, in the order it asked.
@@ -67,6 +111,8 @@ impl Env {
             commands: Vec::new(),
             pending: Vec::new(),
             cmd_ops: Vec::new(),
+            screen: Vec::new(),
+            screen_error: None,
         }
     }
 }
@@ -371,6 +417,26 @@ impl<'p> Machine<'p> {
                 }
                 Op::LoadCommands => stack.push(Value::list(env.commands.clone())),
                 Op::LoadPending => stack.push(Value::list(env.pending.clone())),
+                Op::QueryText { role, labelled } => {
+                    let label = if *labelled {
+                        match pop(&mut stack) {
+                            Value::Str(s) => Some(s),
+                            other => unreachable!("a query label is a string, got {other:?}"),
+                        }
+                    } else {
+                        None
+                    };
+                    let role = match &chunk.consts[*role as usize] {
+                        Value::Str(s) => s.clone(),
+                        other => unreachable!("a role is a string, got {other:?}"),
+                    };
+                    if let Some(e) = &env.screen_error {
+                        return Err(Trap::Query(e.clone()));
+                    }
+                    let hit = find_on_screen(&env.screen, &role, label.as_deref())
+                        .map_err(Trap::Query)?;
+                    stack.push(Value::Str(hit.text.as_str().into()));
+                }
             }
         }
     }

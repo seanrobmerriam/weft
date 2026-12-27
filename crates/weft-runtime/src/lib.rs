@@ -19,7 +19,7 @@ use std::rc::Rc;
 use weft_script::{CmdOp, CmdValue, Env, Machine, Program, Trap, Value};
 use weft_types::hir::Policy;
 
-pub use view::{Attr, View, ViewError};
+pub use view::{Attr, Handler, View, ViewError};
 
 /// Identifies a component instance.
 pub type InstanceId = usize;

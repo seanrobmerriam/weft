@@ -29,10 +29,10 @@ fn test_runs_the_counters_tests() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("skip  Counter > renders the label and the count"),
+        stdout.contains("ok    Counter > renders the label and the count"),
         "{stdout}"
     );
-    assert!(stdout.contains("2 passed, 0 failed, 1 skipped"), "{stdout}");
+    assert!(stdout.contains("3 passed, 0 failed, 0 skipped"), "{stdout}");
 }
 
 #[test]

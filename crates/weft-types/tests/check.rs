@@ -291,3 +291,49 @@ fn later_template_features_are_kept_as_markers() {
     };
     assert!(matches!(&section.children[0], ViewNode::Later { what, .. } if what == "each"));
 }
+
+// ----- Render tests (slice 5) -----
+
+fn with_tests(tests: &str) -> String {
+    let src = include_str!("../../weft-syntax/tests/examples/24-counter.weft");
+    src.replace(
+        "</weft>",
+        &format!("  <tests for=\"Counter\">\n{tests}\n  </tests>\n</weft>"),
+    )
+}
+
+#[test]
+fn render_names_the_component_under_test_and_its_props() {
+    check(&with_tests(
+        "test \"t\" {\n render Counter(label: \"Votes\", initial: 2)\n expect heading().text == \"Votes\"\n click button(\"Increase\")\n }",
+    ))
+    .unwrap();
+    assert_error(
+        &with_tests("test \"t\" {\n render Other()\n }"),
+        "this test is for `Counter`",
+    );
+    assert_error(
+        &with_tests("test \"t\" {\n render Counter(\"Votes\")\n }"),
+        "name each prop",
+    );
+    assert_error(
+        &with_tests("test \"t\" {\n render Counter(colour: 1)\n }"),
+        "`Counter` has no prop `colour`",
+    );
+    assert_error(
+        &with_tests("test \"t\" {\n render Counter(initial: \"two\")\n }"),
+        "expected `int`, found `string`",
+    );
+}
+
+#[test]
+fn queries_have_text() {
+    assert_error(
+        &with_tests("test \"t\" {\n expect heading().size == 2\n }"),
+        "a query like `heading()` has `.text`",
+    );
+    assert_error(
+        &with_tests("test \"t\" {\n click 3\n }"),
+        "`click` takes a query, like `button(\"Save\")`",
+    );
+}

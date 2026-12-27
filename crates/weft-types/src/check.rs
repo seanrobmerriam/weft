@@ -1267,6 +1267,14 @@ impl<'a> Checker<'a> {
                     .last()
                     .map(|t| t.text().to_string())
                     .unwrap_or_default();
+                if sc.ctx == Ctx::Test
+                    && let Some(q) = self.query(&base_node, sc)?
+                {
+                    if field != "text" {
+                        return self.err(node, format!("a query like `{}()` has `.text`", q.role));
+                    }
+                    return Ok(self.mk(node, ExprKind::QueryText(Box::new(q)), Type::String));
+                }
                 let base = self.expr(&base_node, None, sc)?;
                 match &base.ty {
                     Type::Record(fields) => match fields.iter().position(|(n, _)| n == &field) {
@@ -2308,6 +2316,76 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
+    /// `render Comp(prop: value, ...)`, for the component under test.
+    fn render_step(&mut self, call: &SyntaxNode, ci: usize, sc: &mut Scope) -> R<Step> {
+        let comp_name = self.comps[ci].name.clone();
+        let mut ch = call.children();
+        let callee = ch.next();
+        let named = call.kind() == CALL_EXPR
+            && callee.as_ref().is_some_and(|c| c.kind() == NAME_REF)
+            && callee.as_ref().and_then(ident).as_deref() == Some(comp_name.as_str());
+        if !named {
+            return self.err(
+                call,
+                format!("this test is for `{comp_name}`; mount it with `render {comp_name}(...)`"),
+            );
+        }
+        let props = self.comps[ci].props.clone();
+        let mut values = Vec::new();
+        if let Some(args) = ch.next() {
+            for a in args.children() {
+                if a.kind() != NAMED_ARG {
+                    return self.err(&a, "name each prop, like `label: \"Votes\"`");
+                }
+                let pname = ident(&a).unwrap_or_default();
+                let Some(i) = props.iter().position(|(n, _)| n == &pname) else {
+                    return self.err(&a, format!("`{comp_name}` has no prop `{pname}`"));
+                };
+                let v = a.children().next().expect("a value");
+                let e = self.expr(&v, Some(&props[i].1), sc)?;
+                self.expect_type(&v, &props[i].1, &e.ty)?;
+                values.push((i, e));
+            }
+        }
+        Ok(Step::Render(values))
+    }
+
+    /// A role query like `button("Increase")` or `heading()`, if `node` is one.
+    fn query(&mut self, node: &SyntaxNode, sc: &mut Scope) -> R<Option<Query>> {
+        if node.kind() != CALL_EXPR {
+            return Ok(None);
+        }
+        let mut ch = node.children();
+        let callee = ch.next().expect("callee");
+        if callee.kind() != NAME_REF {
+            return Ok(None);
+        }
+        let role = ident(&callee).unwrap_or_default();
+        let lower = role.starts_with(|c: char| c.is_ascii_lowercase());
+        if !lower || self.fns.contains_key(&role) {
+            return Ok(None);
+        }
+        let mut label = None;
+        if let Some(args) = ch.next() {
+            let list: Vec<SyntaxNode> = args.children().collect();
+            match &list[..] {
+                [] => {}
+                [one] if one.kind() != NAMED_ARG => {
+                    let e = self.expr(one, Some(&Type::String), sc)?;
+                    self.expect_type(one, &Type::String, &e.ty)?;
+                    label = Some(e);
+                }
+                _ => {
+                    return self.err(
+                        &args,
+                        format!("a query takes one label, like `{role}(\"Save\")`"),
+                    );
+                }
+            }
+        }
+        Ok(Some(Query { role, label }))
+    }
+
     fn test(&mut self, item: &SyntaxNode, ci: usize) -> R<Test> {
         let toks = sig_tokens(item);
         let property = toks.first().map(|t| t.text()) == Some("property");
@@ -2328,11 +2406,8 @@ impl<'a> Checker<'a> {
             .children()
             .filter_map(|s| sig_tokens(&s).first().map(|t| t.text().to_string()))
             .collect();
-        let skip = if words
-            .iter()
-            .any(|w| matches!(w.as_str(), "render" | "click" | "press"))
-        {
-            Some("render tests need the headless renderer (build order step 5)".to_string())
+        let skip = if words.iter().any(|w| w == "press") {
+            Some("`press` needs keyboard focus, which isn't supported yet".to_string())
         } else {
             None
         };
@@ -2473,6 +2548,14 @@ impl<'a> Checker<'a> {
                     self.expect_type(&exprs[0], &Type::Duration, &e.ty)?;
                     steps.push(Step::Advance(e));
                 }
+                "render" => steps.push(self.render_step(&exprs[0], ci, &mut sc)?),
+                "click" => match self.query(&exprs[0], &mut sc)? {
+                    Some(q) => steps.push(Step::Click(q)),
+                    None => {
+                        return self
+                            .err(&exprs[0], "`click` takes a query, like `button(\"Save\")`");
+                    }
+                },
                 _ => return self.err(&s, "expected a test step"),
             }
         }
