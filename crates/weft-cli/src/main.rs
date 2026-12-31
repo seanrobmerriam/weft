@@ -1,5 +1,5 @@
 //! The `weft` command. Subcommands arrive slice by slice: `fmt`, then `check` and `test`,
-//! then `layout`, then `render`.
+//! then `layout`, then `render` and `run`.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -62,6 +62,15 @@ enum Command {
         #[arg(long, default_value_t = 800.0)]
         width: f32,
     },
+    /// Open a module's document, or a component mounted with its default props, in a
+    /// window. Clicks run `on:click` handlers and timers fire on the real clock.
+    Run {
+        /// The `.weft` file.
+        file: PathBuf,
+        /// The component to mount. Defaults to the document, or the only component.
+        #[arg(long)]
+        component: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -80,6 +89,7 @@ fn main() -> ExitCode {
             component,
             width,
         } => render(&file, &out, component.as_deref(), width),
+        Command::Run { file, component } => run(&file, component.as_deref()),
     }
 }
 
@@ -168,6 +178,26 @@ fn render(file: &Path, out: &Path, component: Option<&str>, width: f32) -> ExitC
     let h = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
     println!("wrote {} ({w}x{h})", out.display());
     ExitCode::SUCCESS
+}
+
+fn run(file: &Path, component: Option<&str>) -> ExitCode {
+    let Some(src) = read(file) else {
+        return ExitCode::FAILURE;
+    };
+    let app = match weft_client::App::load(&src, component) {
+        Ok(app) => app,
+        Err(e) => {
+            eprintln!("{}:{e}", file.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    match weft_client::run(&app) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("weft: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn test(paths: Vec<PathBuf>) -> ExitCode {

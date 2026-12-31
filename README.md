@@ -64,7 +64,7 @@ slice is its own pull request and ends with a passing test suite before the next
 | 2 | `weft-types` and the `weft-script` VM, until the Counter's action tests pass headless | Done |
 | 3 | `weft-runtime` with the test host, until the AccountSearch effects test passes | Done |
 | 4 | `weft-style` and `weft-layout`, checked with layout-tree snapshots | Done |
-| 5 | `weft-render` and `weft-client`, putting the Counter on screen | Renderer done; window client next |
+| 5 | `weft-render` and `weft-client`, putting the Counter on screen | Done |
 | 6 | `weft-server`, with snapshots, resumption and server functions | |
 | 7 | Workers, persistence, embeds and the conformance suite | |
 
@@ -73,7 +73,8 @@ tests on the runtime, with commands resolved by the test host instead of mocks. 
 blocks are type-checked, and `weft layout` renders a component's template against its
 state, runs the five-layer cascade and prints the layout tree. `weft render` paints it to
 a PNG with the deterministic software rasterizer, and render tests (`render`, role
-queries like `button("Save")`, and `click`) run headless. There's no window yet.
+queries like `button("Save")`, and `click`) run headless. `weft run` opens a component
+in a window, where clicks run its actions.
 The checker reports features that need a later slice (derived values,
 stores, subscriptions, lifecycle handlers, lambdas, most methods and commands beyond
 `time.after` and `http.get`, generics beyond `Result` and `Cmd`, and `decimal`) as "not
@@ -103,6 +104,7 @@ Or run the command without installing it: `cargo run -p weft-cli -- <command>`.
 | `weft test [paths]` | Runs the `tests` blocks in each file. |
 | `weft layout <file> [--component Name] [--width px]` | Prints the layout tree of the file's document, or of a component mounted with its default props (default width 800). |
 | `weft render <file> --out file.png [--component Name] [--width px]` | Paints the same tree to a PNG with the software rasterizer. |
+| `weft run <file> [--component Name]` | Opens the document or component in a window. Clicks run `on:click` handlers, and timers fire on the real clock. |
 
 Paths default to the current directory. For example, running the Counter's tests from
 the standard:
@@ -170,6 +172,15 @@ wrote counter.png (320x203)
 
 ![The Counter painted by weft render](docs/images/counter.png)
 
+`weft run` opens the same Counter in a window, and clicking Increase counts up:
+
+```console
+$ weft run crates/weft-test/tests/modules/counter.weft
+```
+
+On Linux, the window needs `libxkbcommon-x11` (or a Wayland session) at run time; most
+desktops have it already.
+
 ## Workspace layout
 
 The client, server and test harness will share one runtime crate and differ only in the
@@ -181,14 +192,14 @@ The client, server and test harness will share one runtime crate and differ only
 | `weft-types` | Name resolution, type checking, exhaustiveness; typed HIR | Built (slice 2 subset) |
 | `weft-script` | Bytecode compiler and VM with fuel metering | Built (slice 2 subset) |
 | `weft-test` | Test host with a virtual clock, the test runner, and layout and pixel snapshots | Action, effect and render tests; layout and pixel snapshots |
-| `weft-cli` | The `weft` command | `fmt`, `check`, `test`, `layout`, `render` |
+| `weft-cli` | The `weft` command | `fmt`, `check`, `test`, `layout`, `render`, `run` |
 | `weft-runtime` | Message queue, instances, commits, command names and policies, the `Host` seam | Built (slice 3 subset) |
 | `weft-style` | Style parsing, selector matching, the five-layer cascade | Built (slice 4 subset) |
 | `weft-layout` | Constraint pass: stack, grid, flow and text, layer | Built (slice 4 subset) |
 | `weft-render` | Display lists, surfaces, GPU and software rasterizers | Display list and software rasterizer |
 | `weft-a11y` | Accessibility tree | Placeholder |
 | `weft-data` | Canonical binary encoding, typed JSON, snapshots | Placeholder |
-| `weft-client` | Window, input, network, storage, capability prompts | Placeholder |
+| `weft-client` | Window, input, network, storage, capability prompts | Session, window and clicks; timers only |
 | `weft-server` | Bundle serving, snapshots, server functions | Placeholder |
 | `weft-lsp` | Language server | Placeholder |
 

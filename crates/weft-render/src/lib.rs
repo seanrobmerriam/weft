@@ -119,6 +119,46 @@ fn walk(b: &LayoutBox, opacity: f32, out: &mut Vec<Item>) {
     }
 }
 
+/// Scales display items from layout pixels to device pixels.
+pub fn scale_items(items: &mut [Item], s: f32) {
+    if s == 1.0 {
+        return;
+    }
+    for item in items {
+        match item {
+            Item::Fill {
+                x, y, w, h, radius, ..
+            } => {
+                for v in [x, y, w, h, radius] {
+                    *v *= s;
+                }
+            }
+            Item::Border {
+                x, y, w, h, width, ..
+            } => {
+                for v in [x, y, w, h] {
+                    *v *= s;
+                }
+                width.block_start *= s;
+                width.block_end *= s;
+                width.inline_start *= s;
+                width.inline_end *= s;
+            }
+            Item::Text {
+                x,
+                y,
+                line_height,
+                size,
+                ..
+            } => {
+                for v in [x, y, line_height, size] {
+                    *v *= s;
+                }
+            }
+        }
+    }
+}
+
 /// An RGBA pixel buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Canvas {

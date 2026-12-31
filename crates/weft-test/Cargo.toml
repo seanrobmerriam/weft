@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-weft-layout = { path = "../weft-layout" }
+weft-client = { path = "../weft-client", default-features = false }
 weft-render = { path = "../weft-render" }
 weft-runtime = { path = "../weft-runtime" }
 weft-script = { path = "../weft-script" }

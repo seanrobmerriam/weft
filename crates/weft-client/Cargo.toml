@@ -6,7 +6,27 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+default = ["window"]
+# The on-screen window. Without it, the crate is the headless session that tests and
+# `weft layout` and `weft render` use.
+window = ["dep:winit", "dep:softbuffer"]
+
 [dependencies]
+weft-layout = { path = "../weft-layout" }
+weft-render = { path = "../weft-render" }
+weft-runtime = { path = "../weft-runtime" }
+weft-script = { path = "../weft-script" }
+weft-style = { path = "../weft-style" }
+weft-syntax = { path = "../weft-syntax" }
+weft-types = { path = "../weft-types" }
+softbuffer = { version = "0.4", optional = true }
+winit = { version = "0.30", optional = true }
+
+[dev-dependencies]
+weft-runtime = { path = "../weft-runtime" }
+weft-script = { path = "../weft-script" }
+weft-types = { path = "../weft-types" }
 
 [lints]
 workspace = true
