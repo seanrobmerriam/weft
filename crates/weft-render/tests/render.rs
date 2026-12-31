@@ -1,6 +1,6 @@
 //! Display lists and the deterministic software rasterizer.
 
-use weft_render::{Canvas, Item, Rgba, display_list, encode_png, paint, to_rgba};
+use weft_render::{Canvas, Item, Rgba, display_list, encode_png, paint, scale_items, to_rgba};
 use weft_style::Color;
 
 fn close(a: Rgba, b: Rgba) -> bool {
@@ -150,4 +150,21 @@ fn the_display_list_paints_backgrounds_borders_then_text() {
         "{list:?}"
     );
     assert_eq!(list.len(), 3);
+}
+
+#[test]
+fn items_scale_to_device_pixels() {
+    let mut items = vec![Item::Text {
+        x: 1.0,
+        y: 2.0,
+        line_height: 8.0,
+        size: 8.0,
+        text: "Hi".into(),
+        color: Rgba([0, 0, 0, 255]),
+    }];
+    scale_items(&mut items, 2.0);
+    assert!(matches!(
+        &items[0],
+        Item::Text { x, y, line_height, size, .. } if (*x, *y, *line_height, *size) == (2.0, 4.0, 16.0, 16.0)
+    ));
 }
