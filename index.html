@@ -327,24 +327,26 @@ settled(q: <span class="k">string</span>) <span class="k">=&gt;</span> {
 
 <section class="band" id="status" aria-labelledby="h-st">
   <div class="in">
-    <h2 id="h-st">Three of seven slices built, nothing on screen yet</h2>
-    <p class="lead">The reference engine is written in Rust, test-first, one slice of the build order at a time. Today it parses, formats and type-checks <code>.weft</code> files and runs their action and effect tests. Rendering, the client and the server are coming.</p>
+    <h2 id="h-st">Four slices built, and the Counter renders</h2>
+    <p class="lead">The reference engine is written in Rust, test-first, one slice of the build order at a time. Today it parses, formats and type-checks <code>.weft</code> files, runs their action and effect tests, and lays components out through the five-layer cascade. A deterministic software renderer paints them to a PNG, and render tests run headless. The window client and the server are coming.</p>
     <div class="track">
       <div class="row done"><span class="num">1</span><div><h3>Syntax and formatter</h3><p>Lossless parser and <code>weft fmt</code>, round-tripping every example in the standard</p></div><span class="st b">Built</span></div>
       <div class="row done"><span class="num">2</span><div><h3>Types and script VM</h3><p>Checker and bytecode VM, until the Counter's action tests pass headless</p></div><span class="st b">Built</span></div>
       <div class="row done"><span class="num">3</span><div><h3>Runtime and test host</h3><p>Message queue, commits, commands and a virtual clock, until the AccountSearch effect test passes</p></div><span class="st b">Built</span></div>
-      <div class="row now"><span class="num">4</span><div><h3>Styling and layout</h3><p>The five-layer cascade and the stack, grid, flow and layer modes</p></div><span class="st w">In progress</span></div>
-      <div class="row"><span class="num">5</span><div><h3>Rendering and client</h3><p>Putting the Counter on screen</p></div><span class="st c">Coming</span></div>
+      <div class="row done"><span class="num">4</span><div><h3>Styling and layout</h3><p>The five-layer cascade and the stack, grid, flow and layer modes, checked with layout-tree snapshots</p></div><span class="st b">Built</span></div>
+      <div class="row now"><span class="num">5</span><div><h3>Rendering and client</h3><p>The renderer paints the Counter to a PNG today. The window client that puts it on screen is next.</p></div><span class="st w">In progress</span></div>
       <div class="row"><span class="num">6</span><div><h3>Server</h3><p>Snapshots, resumption and typed server functions</p></div><span class="st c">Coming</span></div>
       <div class="row"><span class="num">7</span><div><h3>Workers and conformance</h3><p>Supervised workers, persistence, embeds and the conformance suite</p></div><span class="st c">Coming</span></div>
     </div>
-    <p class="note">Slices 1 to 3 pass their test suites and are in review. The engine's source is private for now.</p>
+    <p class="note">Slices 1 to 4 and the renderer are merged, with every test passing. The engine's source is private for now.</p>
 
     <h3 style="margin-top:44px;font-size:24px">One command for everything</h3>
     <div class="cli">
       <div><code>weft fmt</code><span>Formats files in the one canonical style</span></div>
       <div><code>weft check</code><span>Type-checks and reports the first error with its line and column</span></div>
-      <div><code>weft test</code><span>Runs action, property and effect tests</span></div>
+      <div><code>weft test</code><span>Runs action, property, effect and headless render tests</span></div>
+      <div><code>weft layout</code><span>Runs the cascade and prints a component's layout tree</span></div>
+      <div><code>weft render</code><span>Paints a component to a PNG with the software renderer</span></div>
       <div class="soon"><code>weft serve</code><span>Dev server with hot reload that keeps component state <em>Coming</em></span></div>
       <div class="soon"><code>weft build</code><span>Builds bundles and splits server code out <em>Coming</em></span></div>
       <div class="soon"><code>weft replay</code><span>Replays a recorded message log, step by step <em>Coming</em></span></div>
