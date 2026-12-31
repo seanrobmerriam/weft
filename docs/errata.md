@@ -172,3 +172,22 @@ standard is updated.
     `wgpu` and `tiny-skia`. The reference rasterizer and its PNG writer (stored deflate
     blocks) are in-house, so snapshots don't move when a dependency changes. The window
     client, which needs a windowing crate, waits for a decision on dependencies.
+46. **One session for tests and the window.** `weft-client` loads a module into an
+    `App` and runs it in a `Session` on any host. The test runner's snapshots, `weft
+    render` and the window all build frames the same way, so a snapshot shows what the
+    window shows. The window is behind the crate's `window` feature, which `weft-test`
+    turns off.
+47. **Clicks.** A left click goes to the innermost laid-out element under the pointer;
+    later siblings win, as they paint on top. If that element has no `on:click`, its
+    ancestors are tried in turn. A click on a line of text reaches the element the line
+    belongs to. Handler arguments run with the event as `()`, as in tests.
+48. **The window's pixels.** The window lays the view out at its width in layout
+    pixels, paints it at the display's scale with the software rasterizer, and clips
+    what doesn't fit. There's no scrolling, hover, focus or keyboard input yet.
+49. **What the client host runs.** The desktop host runs `time.after` on the real clock.
+    Other commands, `http.get` included, never finish; the window says so on standard
+    error, once per command, until their capabilities and prompts arrive.
+50. **`winit` and `softbuffer`.** The window uses `winit` 0.30 and `softbuffer` 0.4 (a
+    decision of Dec 31). On Linux, `winit` loads `libxkbcommon-x11` (or the Wayland
+    equivalent) when the window opens, so that library has to be installed to run
+    `weft run`; building and the tests don't need it.
