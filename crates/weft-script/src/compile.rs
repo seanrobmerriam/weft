@@ -78,6 +78,12 @@ pub enum Op {
     Show,
     LoadCommands,
     LoadPending,
+    /// Pops the label if `labelled`, finds the element on screen and pushes its text.
+    /// `role` indexes the constants.
+    QueryText {
+        role: u32,
+        labelled: bool,
+    },
 }
 
 /// A command constructor and how many arguments it takes from the stack.
@@ -548,6 +554,17 @@ impl Compiler {
             }
             ExprKind::Pending => {
                 self.emit(Op::LoadPending);
+            }
+            ExprKind::QueryText(q) => {
+                if let Some(l) = &q.label {
+                    self.expr(l);
+                }
+                let role = self.chunk.consts.len() as u32;
+                self.chunk.consts.push(Value::Str(q.role.as_str().into()));
+                self.emit(Op::QueryText {
+                    role,
+                    labelled: q.label.is_some(),
+                });
             }
         }
     }

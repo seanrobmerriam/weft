@@ -332,6 +332,8 @@ pub enum ExprKind {
     Commands,
     /// The commands still running (tests only).
     Pending,
+    /// The text of the element a query matches (render tests only).
+    QueryText(Box<Query>),
 }
 
 #[derive(Debug, Clone)]
@@ -465,4 +467,16 @@ pub enum Step {
     },
     /// `advance duration`: move the virtual clock forward, firing timers.
     Advance(Expr),
+    /// `render Comp(prop: value, ...)`: mount the component with these props.
+    Render(Vec<(usize, Expr)>),
+    /// `click query`: dispatch the matched element's `on:click` message.
+    Click(Query),
+}
+
+/// A role query in a render test, like `button("Increase")`: the element's tag, and
+/// the label to match (its `label` attribute, or else its text).
+#[derive(Debug, Clone)]
+pub struct Query {
+    pub role: String,
+    pub label: Option<Expr>,
 }

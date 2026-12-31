@@ -11,10 +11,12 @@ mod layout;
 mod show;
 
 pub use host::TestHost;
-pub use layout::layout_module;
+pub use layout::{layout_module, render_module};
 
-use weft_runtime::{Envelope, InstanceId, Runtime};
-use weft_script::{Env, Machine, Program, Value, compile, compile_expr};
+use weft_runtime::{Attr, Envelope, InstanceId, Runtime, View};
+use weft_script::{
+    Env, Machine, Program, ScreenItem, Trap, Value, compile, compile_expr, find_on_screen,
+};
 use weft_types::Diagnostic;
 use weft_types::hir::{BinOp, Component, Expr, ExprKind, Module, Step, Test};
 
@@ -221,6 +223,51 @@ impl<'a> Runner<'a> {
                     case.rt.complete(handle, result);
                     self.drain(&mut case)?;
                 }
+                Step::Render(values) => {
+                    if case.id.is_some() {
+                        return Err(
+                            "`render` must come first; the component is already mounted".into()
+                        );
+                    }
+                    for (i, e) in values {
+                        case.prop_overrides[*i] = Some(self.eval_with(e, &locals, None)?);
+                    }
+                    self.mounted(&mut case)?;
+                }
+                Step::Click(q) => {
+                    let id = self.mounted(&mut case)?;
+                    let label = match &q.label {
+                        Some(e) => match self.eval_with(e, &locals, Some((&case.rt, id)))? {
+                            Value::Str(s) => Some(s.to_string()),
+                            _ => None,
+                        },
+                        None => None,
+                    };
+                    let screen = screen(&case.rt, id)?;
+                    let item = find_on_screen(&screen, &q.role, label.as_deref())?;
+                    let shown = match &label {
+                        Some(l) => format!("{}({l:?})", q.role),
+                        None => format!("{}()", q.role),
+                    };
+                    let Some((action, args)) = &item.click else {
+                        return Err(format!("`{shown}` has no `on:click`"));
+                    };
+                    let mut env = Env::new(case.rt.state(id).clone(), case.rt.props(id).clone());
+                    let mut values = Vec::new();
+                    for chunk in args {
+                        values.push(
+                            Machine::new(self.program)
+                                .run(chunk, &mut env, vec![Value::Unit])
+                                .map_err(|t| format!("the click's arguments trapped with {t}"))?,
+                        );
+                    }
+                    case.rt.dispatch(Envelope {
+                        instance: id,
+                        action: *action as u32,
+                        args: values,
+                    });
+                    self.drain(&mut case)?;
+                }
                 Step::Advance(e) => {
                     let id = self.mounted(&mut case)?;
                     let Value::Duration(ms) = self.eval_with(e, &locals, Some((&case.rt, id)))?
@@ -302,11 +349,18 @@ impl<'a> Runner<'a> {
             env.events = rt.last_events(id).to_vec();
             env.commands = rt.last_commands(id).to_vec();
             env.pending = rt.pending(id);
+            match screen(rt, id) {
+                Ok(items) => env.screen = items,
+                Err(e) => env.screen_error = Some(e),
+            }
         }
         let chunk = compile_expr(e, locals.len());
         Machine::new(self.program)
             .run(&chunk, &mut env, locals.to_vec())
-            .map_err(|t| format!("trapped with {t}"))
+            .map_err(|t| match t {
+                Trap::Query(m) => m,
+                t => format!("trapped with {t}"),
+            })
     }
 
     /// Why an expectation failed: for a comparison, what its left side was.
@@ -330,6 +384,53 @@ impl<'a> Runner<'a> {
         }
         format!("expected `{text}`")
     }
+}
+
+/// What a render test can see: every element in the instance's view, by role (its tag)
+/// and label.
+fn screen(rt: &Runtime<'_, TestHost>, id: InstanceId) -> Result<Vec<ScreenItem>, String> {
+    fn text(v: &View) -> String {
+        match v {
+            View::Text(t) => t.clone(),
+            View::Element { children, .. } => children.iter().map(text).collect(),
+        }
+    }
+    fn walk(v: &View, out: &mut Vec<ScreenItem>) {
+        if let View::Element {
+            tag,
+            attrs,
+            children,
+        } = v
+        {
+            let content = text(v);
+            let label = attrs
+                .iter()
+                .find_map(|(n, a)| match (n.as_str(), a) {
+                    ("label", Attr::Text(t)) => Some(t.clone()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| content.trim().to_string());
+            let click = attrs.iter().find_map(|(n, a)| match (n.as_str(), a) {
+                ("on:click", Attr::Handler(h)) => Some((h.action, h.args.clone())),
+                _ => None,
+            });
+            out.push(ScreenItem {
+                role: tag.clone(),
+                label,
+                text: content,
+                click,
+            });
+            for c in children {
+                walk(c, out);
+            }
+        }
+    }
+    let view = rt.view(id).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for v in &view {
+        walk(v, &mut out);
+    }
+    Ok(out)
 }
 
 /// The values a property tries: the bounds and the values near zero, then a fixed

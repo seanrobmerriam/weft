@@ -1,6 +1,7 @@
-//! Layout-tree snapshots of whole modules: check, mount, view, style and lay out.
+//! Layout-tree and pixel snapshots of whole modules: check, mount, view, style, lay
+//! out and paint.
 
-use weft_layout::layout;
+use weft_layout::{LayoutBox, layout};
 use weft_runtime::{Attr, Runtime, View};
 use weft_script::{Env, Machine, Value, compile};
 use weft_style::{Cascade, ModuleStyles, NodeId, ScopeId, Tree, module_styles};
@@ -14,6 +15,17 @@ use crate::TestHost;
 /// `target` names the component to mount with its default props. Without one, the
 /// module's document is laid out, or its only component.
 pub fn layout_module(src: &str, target: Option<&str>, width: f32) -> Result<String, String> {
+    let (tree, boxes) = layout_tree(src, target, width)?;
+    Ok(boxes.snapshot(&tree))
+}
+
+/// Renders a module like [`layout_module`] lays it out, and returns a PNG file.
+pub fn render_module(src: &str, target: Option<&str>, width: f32) -> Result<Vec<u8>, String> {
+    let (_, boxes) = layout_tree(src, target, width)?;
+    Ok(weft_render::encode_png(&weft_render::render(&boxes)))
+}
+
+fn layout_tree(src: &str, target: Option<&str>, width: f32) -> Result<(Tree, LayoutBox), String> {
     let module = weft_types::check(src).map_err(|e| e.to_string())?;
     let styles = module_styles(src).map_err(|e| e.to_string())?;
     let parse = weft_syntax::parse(src).map_err(|e| e.to_string())?;
@@ -85,8 +97,8 @@ pub fn layout_module(src: &str, target: Option<&str>, width: f32) -> Result<Stri
             (root, None)
         }
     };
-    let snap = cascade_and_layout(&tree, &styles, root, scope, width);
-    Ok(snap)
+    let boxes = cascade_and_layout(&tree, &styles, root, scope, width);
+    Ok((tree, boxes))
 }
 
 fn cascade_and_layout(
@@ -95,7 +107,7 @@ fn cascade_and_layout(
     root: NodeId,
     scope: Option<(String, ScopeId)>,
     width: f32,
-) -> String {
+) -> LayoutBox {
     let mut c = Cascade::new(tree);
     for t in &styles.themes {
         c.theme(t);
@@ -109,7 +121,7 @@ fn cascade_and_layout(
         c.sheet(*scope, sheet);
     }
     let computed = c.finish();
-    layout(tree, &computed, root, width).snapshot(tree)
+    layout(tree, &computed, root, width)
 }
 
 fn add_view(tree: &mut Tree, parent: NodeId, scope: ScopeId, v: &View) -> Result<(), String> {

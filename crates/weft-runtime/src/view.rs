@@ -23,8 +23,22 @@ pub enum Attr {
     Bare,
     Text(String),
     Value(Value),
-    /// An `on:` handler, by action index.
-    Handler(usize),
+    /// An `on:` handler.
+    Handler(Handler),
+}
+
+/// An `on:` handler: the action it dispatches and the code for its arguments, which
+/// reads `event` from local slot 0.
+#[derive(Debug, Clone)]
+pub struct Handler {
+    pub action: usize,
+    pub args: Vec<Chunk>,
+}
+
+impl PartialEq for Handler {
+    fn eq(&self, other: &Self) -> bool {
+        self.action == other.action && self.args.len() == other.args.len()
+    }
 }
 
 /// Why a template could not be rendered.
@@ -91,7 +105,10 @@ impl Renderer<'_> {
                             CAttr::Bare => Attr::Bare,
                             CAttr::Text(t) => Attr::Text(t.clone()),
                             CAttr::Expr(c) => Attr::Value(self.eval(c)?),
-                            CAttr::Handler { action, .. } => Attr::Handler(*action),
+                            CAttr::Handler { action, args } => Attr::Handler(Handler {
+                                action: *action,
+                                args: args.clone(),
+                            }),
                         };
                         rendered.push((name.clone(), v));
                     }

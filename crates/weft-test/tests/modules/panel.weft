@@ -1,0 +1,74 @@
+<weft version="1">
+  <!-- Render tests: role queries, clicks and what a failed query says. -->
+  <component name="Panel">
+    <props>
+      title: string = "Hi"
+    </props>
+    <state>
+      open: bool = false
+      clicks: int = 0
+    </state>
+    <template>
+      <section>
+        <heading>{title}</heading>
+        <button on:click="toggle">Open</button>
+        <if test={open}>
+          <p>Details</p>
+        </if>
+        <button on:click="add(2)">Add two</button>
+        <button>Close</button>
+        <input type="search" label="Search accounts" />
+      </section>
+    </template>
+    <actions>
+      toggle => open = !open
+      add(n: int) => clicks += n
+    </actions>
+  </component>
+
+  <tests for="Panel">
+    test "click reveals the details" {
+      render Panel(title: "Accounts")
+      expect heading().text == "Accounts"
+      click button("Open")
+      expect p().text == "Details"
+      expect state.open
+    }
+
+    test "a click passes the handler's arguments" {
+      render Panel()
+      click button("Add two")
+      click button("Add two")
+      expect state.clicks == 4
+    }
+
+    test "a query finds a control by its label" {
+      render Panel()
+      expect input("Search accounts").text == ""
+    }
+
+    test "queries mount the component when no render came first" {
+      expect heading().text == "Hi"
+    }
+
+    test "a missing element fails" {
+      render Panel()
+      expect p().text == "Details"
+    }
+
+    test "an ambiguous query fails" {
+      render Panel()
+      click button()
+    }
+
+    test "a button without a handler fails" {
+      render Panel()
+      click button("Close")
+    }
+
+    test "keys wait for focus" {
+      render Panel()
+      press "Enter"
+    }
+  </tests>
+</weft>

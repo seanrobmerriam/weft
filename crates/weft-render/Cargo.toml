@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+weft-layout = { path = "../weft-layout" }
+weft-style = { path = "../weft-style" }
 
 [lints]
 workspace = true

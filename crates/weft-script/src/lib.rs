@@ -14,4 +14,4 @@ pub use compile::{
     compile_expr, compile_stmts,
 };
 pub use value::{CmdValue, MsgValue, Value, show_duration};
-pub use vm::{CmdOp, Commit, DEFAULT_FUEL, Env, Machine, Trap};
+pub use vm::{CmdOp, Commit, DEFAULT_FUEL, Env, Machine, ScreenItem, Trap, find_on_screen};

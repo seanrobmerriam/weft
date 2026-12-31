@@ -1,4 +1,5 @@
-//! Slice 2's goal: the Counter's action tests from the standard pass headless.
+//! The Counter's tests from the standard pass headless: its action tests since slice 2,
+//! and its render test since slice 5.
 
 use weft_test::{Outcome, run_module};
 
@@ -12,15 +13,14 @@ fn run(src: &str) -> Vec<(String, Outcome)> {
 }
 
 #[test]
-fn the_counters_action_tests_pass_and_its_render_test_waits_for_the_renderer() {
+fn the_counters_tests_from_the_standard_all_pass() {
     let src = include_str!("modules/counter.weft");
     let results = run(src);
     assert_eq!(results.len(), 3);
     assert_eq!(results[0], ("increment adds one".into(), Outcome::Passed));
-    assert!(
-        matches!(&results[1], (name, Outcome::Skipped(why)) if name == "renders the label and the count" && why.contains("renderer")),
-        "{:?}",
-        results[1]
+    assert_eq!(
+        results[1],
+        ("renders the label and the count".into(), Outcome::Passed)
     );
     assert_eq!(
         results[2],

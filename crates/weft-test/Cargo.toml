@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 weft-layout = { path = "../weft-layout" }
+weft-render = { path = "../weft-render" }
 weft-runtime = { path = "../weft-runtime" }
 weft-script = { path = "../weft-script" }
 weft-style = { path = "../weft-style" }
